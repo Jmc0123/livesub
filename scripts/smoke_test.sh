@@ -1,33 +1,47 @@
 #!/bin/bash
 # Launches the app in a simulator, feeds it synthetic speech and checks that it survives.
 # Speech and translation models may be missing in a simulator, so their results are only reported.
+#
+#   smoke_test.sh boot        start a simulator (slow the first time, so run it alongside the build)
+#   smoke_test.sh run <app>   install, launch and test
 set -euo pipefail
-app="$1"
 bundle=io.github.livesub.app
-out=smoke
+out="$PWD/smoke"
 mkdir -p "$out"
+step() { echo "[$(date +%T)] $*"; }
 
-device=$(xcrun simctl list devices available -j | python3 -c '
+if [ "$1" = boot ]; then
+  xcrun simctl list devices available -j | python3 -c '
 import json, sys
 groups = json.load(sys.stdin)["devices"]
-names = [d for runtime in sorted(groups) if "iOS" in runtime for d in groups[runtime] if d["name"].startswith("iPhone")]
-print(names[-1]["udid"])')
-xcrun simctl bootstatus "$device" -b >/dev/null
+phones = [d for runtime in sorted(groups) if "iOS" in runtime for d in groups[runtime] if d["name"].startswith("iPhone")]
+print(phones[-1]["udid"])' > "$out/device.txt"
+  say -o "$out/speech.wav" --data-format=LEI16@16000 \
+    "Hello everyone, welcome back to the stream. Today we are going to play a new game, and I think it will be really fun."
+  step "speech ready, booting"
+  xcrun simctl boot "$(cat "$out/device.txt")"
+  exit
+fi
+
+app="$2"
+device=$(cat "$out/device.txt")
+step "waiting for simulator"
+xcrun simctl bootstatus "$device" | tail -n 3
+step "installing"
 xcrun simctl install "$device" "$app"
 pid=$(xcrun simctl launch "$device" "$bundle" | awk '{print $2}')
-data=$(xcrun simctl get_app_container "$device" "$bundle" data)
-log="$data/Documents/livesub-log.txt"
+log="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/livesub-log.txt"
+# Always keep the app's own log, even when a later step fails.
+trap 'cp "$log" "$out/app-log.txt" && cat "$log"' EXIT
 
+step "launched, pid $pid"
 for _ in $(seq 30); do grep -q "listener ready" "$log" 2>/dev/null && break; sleep 1; done
-
-say -o "$out/speech.wav" --data-format=LEI16@16000 \
-  "Hello everyone, welcome back to the stream. Today we are going to play a new game, and I think it will be really fun."
 python3 scripts/send_audio.py "$out/speech.wav"
-sleep 3
-xcrun simctl io "$device" screenshot "$out/screen.png" >/dev/null 2>&1
-sleep 6
-cp "$log" "$out/app-log.txt"
-cat "$out/app-log.txt"
+sleep 2
+xcrun simctl io "$device" screenshot "$out/screen.png" || step "screenshot failed (not fatal)"
+# The app logs a summary every ten seconds.
+for _ in $(seq 15); do grep -Eq "alive .* audio [1-9]" "$log" && break; sleep 1; done
+step "checking"
 
 kill -0 "$pid" || { echo "FAIL: the app is no longer running"; exit 1; }
 grep -q "extension connected" "$log" || { echo "FAIL: no audio connection"; exit 1; }

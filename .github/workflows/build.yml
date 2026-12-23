@@ -68,6 +68,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Boot simulator
+        run: bash scripts/smoke_test.sh boot
+
       - name: Build for simulator
         run: |
           which xcodegen || brew install xcodegen
@@ -78,7 +81,8 @@ jobs:
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
 
       - name: Launch and feed speech
-        run: bash scripts/smoke_test.sh build/Build/Products/Debug-iphonesimulator/LiveSub.app
+        timeout-minutes: 10
+        run: bash scripts/smoke_test.sh run build/Build/Products/Debug-iphonesimulator/LiveSub.app
 
       - uses: actions/upload-artifact@v7
         if: always()

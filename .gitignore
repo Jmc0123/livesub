@@ -10,3 +10,4 @@ Payload/
 *.log
 .DS_Store
 .claude/
+smoke/
