@@ -33,13 +33,17 @@ struct CaptionSettings: Codable, Equatable {
         var canvas: CGSize {
             switch self {
             // One line per language. Wider and much lower than the others.
-            case .line: CGSize(width: 1440, height: 184)
+            case .line: CGSize(width: 1440, height: 220)
             case .slim: CGSize(width: 1080, height: 320)
             case .standard: CGSize(width: 1080, height: 480)
             case .tall: CGSize(width: 1080, height: 810)
             }
         }
-        var padding: Double { self == .line ? 10 : 28 }
+        /// Space above, between and below the two texts.
+        var padding: Double { self == .line ? 22 : 28 }
+        /// Space at the left and right. iOS rounds the window's corners, and in a low window
+        /// that curve reaches far enough in to cut off the first letters.
+        var sidePadding: Double { self == .line ? 68 : 44 }
     }
 
     var language = SpokenLanguage.english

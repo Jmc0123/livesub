@@ -67,7 +67,8 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     SystemBroadcastButton(starter: model.starter)
                         .frame(width: 56, height: 56)
-                        .background(model.capturing ? .green : .red, in: .rect(cornerRadius: 14))
+                        .offset(x: -5, y: -5) // the system draws its icon 5 points off centre
+                        .background(Color(white: 0.88), in: .rect(cornerRadius: 14)) // the icon is always black
                 }
                 Text("弹出窗口后点“开始直播”，再点旁边空白处关掉。画面不会传出去，LiveSub 只读取声音。")
                     .font(.footnote).foregroundStyle(.secondary)

@@ -44,7 +44,8 @@ final class CaptionRenderer {
 
         let padding = settings.shape.padding
         let half = (size.height - padding * 3) / 2
-        let box = CGRect(x: padding, y: padding, width: size.width - padding * 2, height: half)
+        let side = settings.shape.sidePadding
+        let box = CGRect(x: side, y: padding, width: size.width - side * 2, height: half)
         drawTail(source, in: box, fontSize: settings.fontSize, weight: .medium, color: .white)
         drawTail(translation, in: box.offsetBy(dx: 0, dy: half + padding),
                  fontSize: settings.fontSize, weight: .semibold, color: .systemYellow)

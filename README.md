@@ -24,7 +24,7 @@ flowchart LR
 | The extension has a memory limit of about 50 MB | It only converts audio. The app does the recognition. |
 | Re-signing tools may rewrite App Groups | The two processes talk over a loopback socket, which needs no entitlement. |
 | Apps cannot draw over other apps | Captions are drawn into video frames and shown with Picture in Picture. |
-| Live text changes many times a second | A scheduler translates the newest text at most every 0.8 s, and finished phrases straight away. |
+| Live text changes many times a second | A scheduler translates the newest text at most every 0.4 s, and finished phrases straight away. |
 
 ### Security notes
 

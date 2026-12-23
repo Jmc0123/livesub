@@ -4,7 +4,7 @@ import SwiftUI
 /// iOS only lets a screen broadcast start from the system's picker button, which is a small icon.
 /// This presses that button for the big one in the app. The icon also stays visible as a fallback,
 /// because pressing it from code relies on the picker containing a normal UIControl.
-/// Do not stretch the icon invisibly over another view: on iPadOS 27 it then ignores every tap.
+/// Do not lay the icon invisibly over another view: on iPadOS 27.3 taps then had no effect.
 @MainActor
 final class BroadcastStarter {
     var onEvent: (String) -> Void = { _ in }
@@ -13,7 +13,6 @@ final class BroadcastStarter {
         let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 56, height: 56))
         picker.showsMicrophoneButton = false
         picker.preferredExtension = extensionID
-        picker.tintColor = .white
         return picker
     }()
 
