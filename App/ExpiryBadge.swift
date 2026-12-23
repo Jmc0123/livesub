@@ -23,8 +23,9 @@ struct ExpiryBadge: View {
 
     var body: some View {
         if let info = Self.info {
-            TimelineView(.everyMinute) { context in
-                let days = info.daysLeft(at: context.date)
+            TimelineView(.everyMinute) { _ in
+                // Not the timeline's date: that is the start of the minute, which can be before the signing and show 8.
+                let days = info.daysLeft(at: .now)
                 Button("还剩 \(days) 天") { showingDetails = true }
                     .foregroundStyle(days <= 2 ? Color.orange : Color.primary)
             }
