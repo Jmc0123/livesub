@@ -22,7 +22,12 @@ struct ContentView: View {
             }
             .navigationTitle("LiveSub")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("日志", systemImage: "doc.text") { showingLog = true } }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if ExpiryBadge.isAvailable { ExpiryBadge() }
+                    Button("日志", systemImage: "doc.text") { showingLog = true }
+                }
+            }
             .sheet(isPresented: $showingLog) { DebugLogView(log: model.log) }
         }
         .translationTask(downloadRequest) { session in

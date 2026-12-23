@@ -46,7 +46,7 @@ No Mac is needed. GitHub Actions builds an unsigned `LiveSub.ipa`.
 
 1. Open the latest successful run under **Actions** and download `LiveSub.ipa`.
 2. Connect the phone by cable and open the file in [Sideloadly](https://sideloadly.io). Keep app extensions enabled, because the audio capture is one.
-3. Sign in with an Apple ID and install. With a free account the app must be reinstalled every 7 days.
+3. Sign in with an Apple ID and install. With a free account the app must be reinstalled every 7 days. The top right corner shows how many days are left.
 4. On the phone, turn on **Settings > Privacy & Security > Developer Mode**, then trust the developer profile under **Settings > General > VPN & Device Management**.
 
 ## Use
