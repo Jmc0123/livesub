@@ -13,6 +13,8 @@ final class AppModel {
     private(set) var capturing = false
     /// The system is recording the screen, whether or not our extension has connected.
     private(set) var screenRecorded = false
+    /// Another app holds the port, so audio could be going there.
+    private(set) var portTaken = false
     private(set) var pipActive = false
     private(set) var translationStatus: LanguageAvailability.Status?
     private(set) var speechLatency: Double?
@@ -33,6 +35,8 @@ final class AppModel {
     @ObservationIgnored private var store = CaptionStore()
     @ObservationIgnored private var speechTask: Task<Void, Never>?
     @ObservationIgnored private var launched = false
+    @ObservationIgnored private var portOpen = false
+    @ObservationIgnored private var startPressed = -Double.infinity
     @ObservationIgnored private var lastAudio = 0.0
     @ObservationIgnored private var lastCaption = 0.0
     @ObservationIgnored private var counts = (audio: 0, results: 0, translations: 0)
@@ -47,7 +51,6 @@ final class AppModel {
         connectParts()
         background.start()
         pip.prepare()
-        receiver.start()
         startSpeech()
         render()
         // Its own task, so it does not stop if SwiftUI rebuilds the view.
@@ -57,9 +60,14 @@ final class AppModel {
         // The smoke test cannot tap the screen, so it asks the app to press its own start button.
         if ProcessInfo.processInfo.environment["PRESS_START"] != nil {
             try? await Task.sleep(for: .seconds(1))
-            starter.press()
+            startCapture()
         }
         #endif
+    }
+
+    func startCapture() {
+        startPressed = now
+        starter.press()
     }
 
     func refreshTranslationStatus() async {
@@ -87,11 +95,14 @@ final class AppModel {
 
     private func connectParts() {
         let addLog: @Sendable (String) -> Void = { [weak self] message in
-            Task { @MainActor in self?.log.add(message) }
+            Task { @MainActor in self?.log.addFromLink(message) }
         }
         receiver.onEvent = addLog
         receiver.onConnectedChange = { [weak self] connected in
             Task { @MainActor in self?.capturing = connected }
+        }
+        receiver.onPortTakenChange = { [weak self] taken in
+            Task { @MainActor in self?.portTaken = taken }
         }
         receiver.onPacket = { [weak self, speech] packet in
             switch packet {
@@ -228,6 +239,7 @@ final class AppModel {
             speech.fillSilenceIfIdle()
             translation.tick()
             checkScreenRecording()
+            updatePort()
             if receivingAudio && now - lastAudio > 2 { receivingAudio = false }
             if lastCaption > 0 && now - lastCaption > 10 {
                 store.clear()
@@ -245,6 +257,15 @@ final class AppModel {
         guard recorded != screenRecorded else { return }
         screenRecorded = recorded
         log.add("screen recording: \(recorded ? "on" : "off")")
+    }
+
+    /// The extension tries to connect every second, so opening the port just after a broadcast starts is soon enough.
+    /// The open window and the start button also count, in case iOS reports the recording late.
+    private func updatePort() {
+        let needed = pipActive || screenRecorded || capturing || now - startPressed < 120
+        guard needed != portOpen else { return }
+        portOpen = needed
+        if needed { receiver.start() } else { receiver.stop() }
     }
 
     private func logHeartbeat() {

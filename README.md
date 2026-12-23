@@ -28,9 +28,12 @@ flowchart LR
 
 ### Security notes
 
-- The listener is bound to `127.0.0.1`, so other devices cannot connect.
-- Other apps on the same phone can still reach the port. The packet decoder checks a magic number and caps lengths before it buffers anything. A rogue local app could inject fake audio, but it cannot read captions.
-- The debug log holds events and timings, never caption text.
+- The listener is bound to `127.0.0.1`, so other devices cannot connect. It is open only while captions may be needed.
+- **Known weakness:** the link between the extension and the app has no authentication yet. Another app on the same device could inject fake audio. If it takes the port before LiveSub does, it could also receive the audio being captured. LiveSub shows a warning when it finds the port taken.
+- Input from the link is limited in size and rate, and is cleaned before it reaches the log.
+- The debug log holds events and timings. LiveSub does not write caption text to it.
+
+The full [security and privacy review](docs/security-review.md) covers the data flow, the threats and what has not been tested.
 
 ## Requirements
 

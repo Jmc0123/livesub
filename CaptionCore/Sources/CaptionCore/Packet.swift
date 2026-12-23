@@ -20,8 +20,19 @@ public enum Packet: Equatable, Sendable {
 public enum PacketCodec {
     static let magic: [UInt8] = [0x4C, 0x53, 0x42, 0x31]
     static let headerSize = 9
-    /// Other apps on the phone can reach a loopback port, so never trust the length field.
-    public static let maxPayload = 256 * 1024
+    // Other apps on the phone can reach a loopback port, so never trust the length field.
+    /// Capture time plus two seconds of audio. Real packets hold a small fraction of a second.
+    static let maxAudioPayload = 8 + 64_000
+    static let maxStatusPayload = 1024
+
+    /// Nil for an unknown type.
+    static func maxPayload(type: UInt8) -> Int? {
+        switch type {
+        case 1: maxAudioPayload
+        case 2: maxStatusPayload
+        default: nil
+        }
+    }
 
     public static func encode(_ packet: Packet) -> Data {
         var payload = Data()
@@ -34,7 +45,7 @@ public enum PacketCodec {
             payload.append(pcm)
         case let .status(text):
             type = 2
-            payload.append(contentsOf: text.utf8)
+            payload.append(contentsOf: text.utf8.prefix(maxStatusPayload))
         }
         var out = Data(capacity: headerSize + payload.count)
         out.append(contentsOf: magic)
@@ -55,6 +66,7 @@ public enum PacketError: Error, Equatable {
 /// Rebuilds packets from a TCP byte stream, where reads can split or merge packets.
 public struct PacketDecoder {
     private var buffer: [UInt8] = []
+    var bufferedBytes: Int { buffer.count }
 
     public init() {}
 
@@ -69,7 +81,9 @@ public struct PacketDecoder {
             }
             let type = buffer[offset + 4]
             let length = Int(UInt32(truncatingIfNeeded: littleEndian(at: offset + 5, bytes: 4)))
-            guard length <= PacketCodec.maxPayload else { throw PacketError.tooLarge(length) }
+            // Both checks need only the header, so a bad packet is refused before its payload is stored.
+            guard let limit = PacketCodec.maxPayload(type: type) else { throw PacketError.unknownType(type) }
+            guard length <= limit else { throw PacketError.tooLarge(length) }
 
             let start = offset + PacketCodec.headerSize
             guard buffer.count - start >= length else { break }

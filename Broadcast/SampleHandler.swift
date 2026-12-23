@@ -13,6 +13,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var loggedFormat = false
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        sender.onGiveUp = { [weak self] in
+            // Another queue on purpose: finishing may call broadcastFinished, which waits for the sender's queue.
+            DispatchQueue.main.async {
+                self?.finishBroadcastWithError(NSError(domain: "LiveSub", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "连不上 LiveSub，已停止抓取。请先打开 LiveSub，再开始抓取。"
+                ]))
+            }
+        }
         sender.start()
         sender.send(.status("broadcast started"))
     }

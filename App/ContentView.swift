@@ -58,7 +58,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("3. 开始抓取声音").font(.headline)
                 HStack(spacing: 10) {
-                    Button { model.starter.press() } label: {
+                    Button { model.startCapture() } label: {
                         BigLabel(
                             title: model.capturing ? "正在抓取（点这里停止）" : "开始抓取",
                             symbol: model.capturing ? "checkmark.circle.fill" : "record.circle",
@@ -100,6 +100,7 @@ struct ContentView: View {
     }
 
     private var recordingState: String {
+        if model.portTaken { return "连接被其他 App 占用。请停止录屏，关掉其他 App 再试" }
         if model.capturing { return "已连接" }
         return model.screenRecorded ? "正在录屏，但没有连上 LiveSub" : "未开始"
     }
