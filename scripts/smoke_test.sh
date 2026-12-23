@@ -51,4 +51,8 @@ kill -0 "$pid" || { echo "FAIL: the app is no longer running"; exit 1; }
 grep -q "extension connected" "$log" || { echo "FAIL: no audio connection"; exit 1; }
 grep -Eq "alive .* audio [1-9]" "$log" || { echo "FAIL: audio was not received"; exit 1; }
 grep -q "start button: pressed" "$log" || { echo "FAIL: the start button did nothing"; exit 1; }
+# Leaving the app shows the home screen, where the app icon can be checked by eye.
+xcrun simctl terminate "$device" "$bundle"
+sleep 2
+xcrun simctl io "$device" screenshot "$out/home.png" || step "screenshot failed (not fatal)"
 echo "PASS"
