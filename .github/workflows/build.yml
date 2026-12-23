@@ -12,15 +12,21 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+# Tests and build do not depend on each other, so they run in parallel.
 jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: swift test --package-path CaptionCore
+
   build:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-
-      - name: Unit tests
-        run: swift test --package-path CaptionCore
 
       - name: Generate Xcode project
         run: |
