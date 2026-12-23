@@ -10,9 +10,10 @@ import UIKit
 final class AppModel {
     private(set) var speechState = "准备中…"
     private(set) var receivingAudio = false
+    private(set) var capturing = false
     private(set) var pipActive = false
     private(set) var translationStatus: LanguageAvailability.Status?
-    private(set) var englishLatency: Double?
+    private(set) var speechLatency: Double?
     private(set) var translationTime: Double?
     var settings = CaptionSettings.load() {
         didSet { if settings != oldValue { settingsChanged(from: oldValue) } }
@@ -25,6 +26,7 @@ final class AppModel {
     @ObservationIgnored private let speech = SpeechEngine()
     @ObservationIgnored private let translation = TranslationEngine()
     @ObservationIgnored private let background = BackgroundAudio()
+    @ObservationIgnored private let alerts = CaptionAlerts()
     @ObservationIgnored private var store = CaptionStore()
     @ObservationIgnored private var speechTask: Task<Void, Never>?
     @ObservationIgnored private var launched = false
@@ -51,10 +53,24 @@ final class AppModel {
     }
 
     func refreshTranslationStatus() async {
-        let status = await TranslationEngine.status(highFidelity: settings.highFidelity)
+        let checked = settings
+        let status = await TranslationEngine.status(from: checked.language, highFidelity: checked.highFidelity)
+        // The user may have switched language while this was running.
+        guard checked.language == settings.language, checked.highFidelity == settings.highFidelity else { return }
         translationStatus = status
         log.add("translation model: \(status)")
         if status == .installed { translation.restart() }
+    }
+
+    func toggleWindow() {
+        let opening = !pipActive
+        pip.toggle()
+        guard opening else { return }
+        Task {
+            // Wait for the window to open first: the permission dialog could interrupt it.
+            try? await Task.sleep(for: .seconds(1))
+            alerts.requestPermission()
+        }
     }
 
     // MARK: - Private
@@ -64,6 +80,9 @@ final class AppModel {
             Task { @MainActor in self?.log.add(message) }
         }
         receiver.onEvent = addLog
+        receiver.onConnectedChange = { [weak self] connected in
+            Task { @MainActor in self?.capturing = connected }
+        }
         receiver.onPacket = { [weak self, speech] packet in
             switch packet {
             case let .audio(uptimeNanos, pcm):
@@ -81,7 +100,11 @@ final class AppModel {
         pip.onActiveChange = { [weak self] active in
             MainActor.assumeIsolated { self?.pipActive = active }
         }
-        translation.highFidelity = settings.highFidelity
+        pip.onLost = { [weak self] in
+            MainActor.assumeIsolated { self?.windowLost() }
+        }
+        alerts.onTap = { [weak self] in self?.reopenWindow() }
+        translation.configure(from: settings.language, highFidelity: settings.highFidelity)
         translation.onError = { [weak self] in self?.log.add($0) }
         translation.onTranslated = { [weak self] request, text, seconds in
             guard let self else { return }
@@ -97,19 +120,41 @@ final class AppModel {
         if !receivingAudio { receivingAudio = true }
     }
 
+    /// Usually means another app opened its own Picture in Picture window: iOS allows only one.
+    private func windowLost() {
+        guard capturing, UIApplication.shared.applicationState != .active else { return }
+        log.add("caption window lost, notifying")
+        alerts.windowClosed()
+    }
+
+    private func reopenWindow() {
+        Task {
+            // PiP can only start once the app is fully in front.
+            for _ in 0..<20 where UIApplication.shared.applicationState != .active {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            pip.open()
+        }
+    }
+
     private func startSpeech() {
-        speechTask?.cancel()
+        let previous = speechTask
+        previous?.cancel()
+        let language = settings.language
         let fast = settings.fastRecognition
+        speechState = "准备中…"
         speechTask = Task { [weak self, speech] in
+            // Both runs share one engine, so the old one must be completely finished first.
+            await previous?.value
             while !Task.isCancelled {
                 do {
-                    try await speech.run(fast: fast) { state in
+                    try await speech.run(language: language, fast: fast) { state in
                         Task { @MainActor in
                             self?.speechState = state
                             self?.log.add("speech: \(state)")
                         }
                     } onOutput: { output in
-                        Task { @MainActor in self?.recognised(output) }
+                        Task { @MainActor in self?.recognised(output, language: language) }
                     }
                 } catch {
                     if Task.isCancelled { return }
@@ -123,24 +168,41 @@ final class AppModel {
         }
     }
 
-    private func recognised(_ output: SpeechEngine.Output) {
+    private func recognised(_ output: SpeechEngine.Output, language: SpokenLanguage) {
+        // A last result can still arrive just after switching language.
+        guard language == settings.language else { return }
         counts.results += 1
         lastCaption = now
-        englishLatency = output.latency
+        speechLatency = output.latency
         guard let segment = store.apply(text: output.text, isFinal: output.isFinal) else { return }
         if segment.translatedRevision != segment.revision { translation.submit(segment) }
         render()
     }
 
     private func render() {
-        pip.show(english: store.recentSource(2), chinese: store.recentTranslation(2), settings: settings)
+        let language = settings.language
+        if store.segments.isEmpty && !receivingAudio {
+            // Sample text, so size and font can be adjusted before anything plays.
+            pip.show(source: language.sample, translation: language.other.sample, settings: settings)
+            return
+        }
+        pip.show(
+            source: store.recentSource(2, separator: language.separator),
+            translation: store.recentTranslation(2, separator: language.other.separator),
+            settings: settings)
     }
 
     private func settingsChanged(from old: CaptionSettings) {
         settings.save()
-        if settings.fastRecognition != old.fastRecognition { startSpeech() }
-        if settings.highFidelity != old.highFidelity {
-            translation.highFidelity = settings.highFidelity
+        let languageChanged = settings.language != old.language
+        if languageChanged {
+            log.add("spoken language: \(settings.language.rawValue)")
+            store.clear()
+        }
+        if languageChanged || settings.fastRecognition != old.fastRecognition { startSpeech() }
+        if languageChanged || settings.highFidelity != old.highFidelity {
+            translation.configure(from: settings.language, highFidelity: settings.highFidelity)
+            translationStatus = nil
             Task { await refreshTranslationStatus() }
         }
         render()
@@ -173,6 +235,6 @@ final class AppModel {
         }
         func seconds(_ value: Double?) -> String { value.map { String(format: "%.2fs", $0) } ?? "-" }
         log.add("alive (\(state)) audio \(counts.audio) results \(counts.results) translations \(counts.translations)"
-            + " | EN \(seconds(englishLatency)) ZH \(seconds(translationTime))")
+            + " | \(settings.language.rawValue) speech \(seconds(speechLatency)) translation \(seconds(translationTime))")
     }
 }

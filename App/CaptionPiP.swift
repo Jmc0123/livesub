@@ -13,10 +13,13 @@ final class CaptionPiP: NSObject {
     let view = CaptionLayerView()
     var onEvent: ((String) -> Void)?
     var onActiveChange: ((Bool) -> Void)?
+    /// PiP closed although nobody tapped a close or return button in this app.
+    var onLost: (() -> Void)?
 
     private let renderer = CaptionRenderer()
     private var controller: AVPictureInPictureController?
     private var paused = false
+    private var closingOnPurpose = false
 
     override init() {
         super.init()
@@ -42,15 +45,22 @@ final class CaptionPiP: NSObject {
     func toggle() {
         guard let controller else { return }
         if controller.isPictureInPictureActive {
+            closingOnPurpose = true
             controller.stopPictureInPicture()
         } else {
-            onEvent?("PiP start requested, possible: \(controller.isPictureInPicturePossible)")
-            controller.startPictureInPicture()
+            open()
         }
     }
 
-    func show(english: String, chinese: String, settings: CaptionSettings) {
-        guard !paused, let frame = renderer.frame(english: english, chinese: chinese, settings: settings) else { return }
+    func open() {
+        guard let controller, !controller.isPictureInPictureActive else { return }
+        onEvent?("PiP start requested, possible: \(controller.isPictureInPicturePossible)")
+        controller.startPictureInPicture()
+    }
+
+    func show(source: String, translation: String, settings: CaptionSettings) {
+        guard !paused, let frame = renderer.frame(
+            source: source, translation: translation, settings: settings) else { return }
         let output = view.displayLayer.sampleBufferRenderer
         if output.status == .failed || output.requiresFlushToResumeDecoding {
             onEvent?("display layer flushed: \(output.error?.localizedDescription ?? "resume needed")")
@@ -62,13 +72,25 @@ final class CaptionPiP: NSObject {
 
 extension CaptionPiP: AVPictureInPictureControllerDelegate {
     func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        closingOnPurpose = false
         onEvent?("PiP started")
         onActiveChange?(true)
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
-        onEvent?("PiP stopped")
+        onEvent?("PiP stopped, on purpose: \(closingOnPurpose)")
         onActiveChange?(false)
+        if !closingOnPurpose { onLost?() }
+        closingOnPurpose = false
+    }
+
+    /// Called when the user taps the "return to app" button on the PiP window.
+    func pictureInPictureController(
+        _ controller: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+    ) {
+        closingOnPurpose = true
+        completionHandler(true)
     }
 
     func pictureInPictureController(

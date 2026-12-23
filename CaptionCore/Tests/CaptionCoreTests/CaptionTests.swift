@@ -39,6 +39,33 @@ final class CaptionStoreTests: XCTestCase {
     }
 }
 
+final class LanguageSwitchTests: XCTestCase {
+    func testChinesePhrasesJoinWithoutSpaces() {
+        var store = CaptionStore()
+        store.apply(text: "大家好，", isFinal: true)
+        store.apply(text: "欢迎回来。", isFinal: false)
+        XCTAssertEqual(store.recentSource(2, separator: ""), "大家好，欢迎回来。")
+    }
+
+    func testTranslationFromBeforeTheSwitchIsIgnored() {
+        var store = CaptionStore()
+        let old = store.apply(text: "Hello", isFinal: false)!
+        store.clear()
+        store.apply(text: "大家好", isFinal: false)
+        XCTAssertFalse(store.applyTranslation(id: old.id, revision: old.revision, text: "你好"))
+        XCTAssertEqual(store.recentTranslation(1), "")
+    }
+
+    func testSchedulerResetDropsQueuedWork() {
+        var scheduler = TranslationScheduler()
+        scheduler.submit(TranslationRequest(segmentID: 0, revision: 1, text: "a", isFinal: true))
+        _ = scheduler.next(now: 0)
+        scheduler.submit(TranslationRequest(segmentID: 1, revision: 1, text: "b", isFinal: false))
+        scheduler.reset()
+        XCTAssertNil(scheduler.next(now: 100))
+    }
+}
+
 final class TranslationSchedulerTests: XCTestCase {
     private func request(_ id: Int, _ revision: Int, final: Bool = false) -> TranslationRequest {
         TranslationRequest(segmentID: id, revision: revision, text: "\(id)-\(revision)", isFinal: final)

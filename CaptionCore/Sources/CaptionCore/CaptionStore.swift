@@ -67,11 +67,12 @@ public struct CaptionStore: Sendable {
         segments.removeAll()
     }
 
-    public func recentSource(_ count: Int) -> String {
-        segments.suffix(count).map(\.source).joined(separator: " ")
+    /// Chinese phrases are joined with an empty separator, English ones with a space.
+    public func recentSource(_ count: Int, separator: String = " ") -> String {
+        segments.suffix(count).map(\.source).joined(separator: separator)
     }
 
-    public func recentTranslation(_ count: Int) -> String {
-        segments.suffix(count).map(\.translation).filter { !$0.isEmpty }.joined(separator: " ")
+    public func recentTranslation(_ count: Int, separator: String = " ") -> String {
+        segments.suffix(count).map(\.translation).filter { !$0.isEmpty }.joined(separator: separator)
     }
 }

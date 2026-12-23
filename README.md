@@ -1,10 +1,10 @@
 # LiveSub
 
-Live bilingual captions for any audio playing on an iPhone or iPad: English on top, Simplified Chinese below, in a floating window over apps such as Twitch.
+Live bilingual captions for any audio playing on an iPhone or iPad, in a floating window over apps such as Twitch. The spoken language is on top and the translation below: English to Simplified Chinese, or Chinese to English.
 
 Speech recognition and translation both run on the device. No audio is uploaded and no API key is needed.
 
-> Status: early prototype. It has not been tested on a real device yet.
+> Status: early prototype. The first build ran on an iPad with an A14 chip. Long sessions and iPhone are not tested yet.
 
 ## How it works
 
@@ -12,8 +12,8 @@ Speech recognition and translation both run on the device. No audio is uploaded 
 flowchart LR
     A[Twitch or any app] -->|system audio| B[Broadcast extension<br/>mono 16 kHz PCM]
     B -->|TCP on 127.0.0.1| C[LiveSub app]
-    C --> D[SpeechTranscriber<br/>English]
-    D --> E[TranslationSession<br/>Simplified Chinese]
+    C --> D[SpeechTranscriber<br/>English or Chinese]
+    D --> E[TranslationSession<br/>the other language]
     D --> F[Picture in Picture window]
     E --> F
 ```
@@ -48,13 +48,15 @@ No Mac is needed. GitHub Actions builds an unsigned `LiveSub.ipa`.
 
 ## Use
 
-1. Download the translation language pack when the app asks.
+1. Choose the language spoken in the video. Download the language pack if the app asks.
 2. Open the caption window.
-3. Tap the broadcast button and start the broadcast.
-4. Switch to Twitch. Keep it full screen, because iOS allows only one Picture in Picture window.
+3. Tap **开始抓取** and start the broadcast.
+4. Switch to Twitch. Keep it full screen, because iOS allows only one Picture in Picture window. If another app replaces the captions, a notification brings them back.
 
 ## Known limits
 
+- The spoken language is chosen by hand. It is not detected automatically.
+- iOS decides where a Picture in Picture window can rest and how small it can be.
 - Apps with copy protection may provide no audio.
 - Fast speech and slang cause recognition and translation errors.
 

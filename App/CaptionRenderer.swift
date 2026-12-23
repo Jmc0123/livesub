@@ -8,7 +8,7 @@ final class CaptionRenderer {
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
 
-    func frame(english: String, chinese: String, settings: CaptionSettings) -> CMSampleBuffer? {
+    func frame(source: String, translation: String, settings: CaptionSettings) -> CMSampleBuffer? {
         let size = settings.shape.canvas
         guard let pixels = makePixelBuffer(size) else { return nil }
 
@@ -23,7 +23,7 @@ final class CaptionRenderer {
             context.translateBy(x: 0, y: size.height)
             context.scaleBy(x: 1, y: -1)
             UIGraphicsPushContext(context)
-            draw(english: english, chinese: chinese, size: size, fontSize: settings.fontSize)
+            draw(source: source, translation: translation, size: size, settings: settings)
             UIGraphicsPopContext()
         }
         CVPixelBufferUnlockBaseAddress(pixels, [])
@@ -38,19 +38,33 @@ final class CaptionRenderer {
         return sample
     }
 
-    private func draw(english: String, chinese: String, size: CGSize, fontSize: Double) {
+    private func draw(source: String, translation: String, size: CGSize, settings: CaptionSettings) {
         UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: size))
 
-        let padding = 28.0
+        let padding = settings.shape.padding
         let half = (size.height - padding * 3) / 2
         let box = CGRect(x: padding, y: padding, width: size.width - padding * 2, height: half)
-        drawTail(english, in: box, font: .systemFont(ofSize: fontSize, weight: .medium), color: .white)
-        drawTail(chinese, in: box.offsetBy(dx: 0, dy: half + padding),
-                 font: .systemFont(ofSize: fontSize, weight: .semibold), color: .systemYellow)
+        drawTail(source, in: box, fontSize: settings.fontSize, weight: .medium, color: .white)
+        drawTail(translation, in: box.offsetBy(dx: 0, dy: half + padding),
+                 fontSize: settings.fontSize, weight: .semibold, color: .systemYellow)
     }
 
-    private func drawTail(_ text: String, in box: CGRect, font: UIFont, color: UIColor) {
+    /// The largest font up to `size` whose single line fits the box. Without this, a large setting in a
+    /// low window would leave no room for any text.
+    private func font(size: Double, weight: UIFont.Weight, height: Double) -> UIFont {
+        var size = size
+        while size > 12 {
+            let font = UIFont.systemFont(ofSize: size, weight: weight)
+            // Mixed sample: Chinese characters use a fallback font with taller lines.
+            if ("Ag国" as NSString).size(withAttributes: [.font: font]).height <= height { return font }
+            size -= 2
+        }
+        return .systemFont(ofSize: size, weight: weight)
+    }
+
+    private func drawTail(_ text: String, in box: CGRect, fontSize: Double, weight: UIFont.Weight, color: UIColor) {
+        let font = font(size: fontSize, weight: weight, height: box.height)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
         let visible = TextTail.longestFitting(text) { candidate in

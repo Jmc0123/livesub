@@ -5,15 +5,10 @@ import Translation
 /// Runs one translation at a time, in the order chosen by `TranslationScheduler`.
 @MainActor
 final class TranslationEngine {
-    static let source = Locale.Language(identifier: "en")
-    static let target = Locale.Language(identifier: "zh-Hans")
-
     var onTranslated: ((TranslationRequest, String, TimeInterval) -> Void)?
     var onError: ((String) -> Void)?
-    var highFidelity = false {
-        didSet { if oldValue != highFidelity { restart() } }
-    }
-
+    private var source = SpokenLanguage.english
+    private var highFidelity = false
     private var scheduler = TranslationScheduler()
     private var session: TranslationSession?
     private var startedAt: TimeInterval?
@@ -24,9 +19,17 @@ final class TranslationEngine {
         highFidelity ? .highFidelity : .lowLatency
     }
 
-    static func status(highFidelity: Bool) async -> LanguageAvailability.Status {
+    static func status(from source: SpokenLanguage, highFidelity: Bool) async -> LanguageAvailability.Status {
         await LanguageAvailability(preferredStrategy: strategy(highFidelity: highFidelity))
-            .status(from: source, to: target)
+            .status(from: source.translationLanguage, to: source.other.translationLanguage)
+    }
+
+    /// Changes direction or quality. Work queued for the old setup is dropped.
+    func configure(from source: SpokenLanguage, highFidelity: Bool) {
+        self.source = source
+        self.highFidelity = highFidelity
+        restart()
+        scheduler.reset()
     }
 
     func submit(_ segment: CaptionSegment) {
@@ -57,7 +60,7 @@ final class TranslationEngine {
     private func pump() {
         guard let request = scheduler.next(now: now) else { return }
         let session = self.session ?? TranslationSession(
-            installedSource: Self.source, target: Self.target,
+            installedSource: source.translationLanguage, target: source.other.translationLanguage,
             preferredStrategy: Self.strategy(highFidelity: highFidelity))
         self.session = session
         let started = now

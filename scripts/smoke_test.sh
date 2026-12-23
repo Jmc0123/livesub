@@ -15,7 +15,9 @@ if [ "$1" = boot ]; then
 import json, sys
 groups = json.load(sys.stdin)["devices"]
 phones = [d for runtime in sorted(groups) if "iOS" in runtime for d in groups[runtime] if d["name"].startswith("iPhone")]
-print(phones[-1]["udid"])' > "$out/device.txt"
+# Foldable phones have two displays, which breaks the screenshot command.
+pros = [d for d in phones if d["name"].endswith(" Pro")]
+print((pros or phones)[-1]["udid"])' > "$out/device.txt"
   say -o "$out/speech.wav" --data-format=LEI16@16000 \
     "Hello everyone, welcome back to the stream. Today we are going to play a new game, and I think it will be really fun."
   step "speech ready, booting"

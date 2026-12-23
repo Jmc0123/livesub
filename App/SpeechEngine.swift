@@ -3,7 +3,7 @@ import CaptionCore
 import Foundation
 import Speech
 
-/// On-device English speech recognition fed with external audio.
+/// On-device speech recognition fed with external audio.
 final class SpeechEngine: @unchecked Sendable {
     struct Output: Sendable {
         let text: String
@@ -18,7 +18,7 @@ final class SpeechEngine: @unchecked Sendable {
         var errorDescription: String? {
             switch self {
             case .unavailable: "这台设备不支持 Apple 的本地语音识别"
-            case .unsupportedLocale: "不支持英文识别"
+            case .unsupportedLocale: "这台设备不支持识别这种语言"
             case .noAudioFormat: "语音模型还没准备好"
             }
         }
@@ -38,12 +38,13 @@ final class SpeechEngine: @unchecked Sendable {
 
     /// Runs until cancelled or until the recogniser fails.
     func run(
+        language: SpokenLanguage,
         fast: Bool,
         onState: @escaping @Sendable (String) -> Void,
         onOutput: @escaping @Sendable (Output) -> Void
     ) async throws {
         guard SpeechTranscriber.isAvailable else { throw Failure.unavailable }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else {
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language.speechLocale) else {
             throw Failure.unsupportedLocale
         }
 
@@ -54,7 +55,7 @@ final class SpeechEngine: @unchecked Sendable {
             attributeOptions: [])
 
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            onState("正在下载英文语音模型…")
+            onState("正在下载\(language.label)语音模型…")
             try await request.downloadAndInstall()
         }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {

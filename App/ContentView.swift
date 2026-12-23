@@ -38,27 +38,46 @@ struct ContentView: View {
 
     private var startSection: some View {
         Section {
-            Button(model.pipActive ? "关闭字幕小窗" : "1. 打开字幕小窗", systemImage: "pip") {
-                model.pip.toggle()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("1. 视频讲什么语言？").font(.headline)
+                Picker("视频语言", selection: $model.settings.language) {
+                    ForEach(SpokenLanguage.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
             }
-            HStack {
-                Label("2. 开始抓取声音", systemImage: "waveform")
-                Spacer()
-                BroadcastButton().frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("2. 打开字幕小窗").font(.headline)
+                Button { model.toggleWindow() } label: {
+                    BigLabel(
+                        title: model.pipActive ? "小窗已打开（点这里关闭）" : "打开小窗",
+                        symbol: model.pipActive ? "checkmark.circle.fill" : "pip.enter",
+                        color: model.pipActive ? .green : .blue)
+                }
+                .buttonStyle(.plain)
             }
-            Label("3. 打开 Twitch 看直播", systemImage: "play.tv")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("3. 开始抓取声音").font(.headline)
+                BigLabel(
+                    title: model.capturing ? "正在抓取（点这里停止）" : "开始抓取",
+                    symbol: model.capturing ? "checkmark.circle.fill" : "record.circle",
+                    color: model.capturing ? .green : .red)
+                    // The invisible system button covers the whole label, so any tap on it works.
+                    .overlay { BroadcastButton().opacity(0.02) }
+                    .accessibilityElement(children: .contain)
+                Text("弹出窗口后点“开始直播”，再点旁边空白处关掉。画面不会传出去，LiveSub 只读取声音。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Text("4. 打开 Twitch、YouTube 或其他视频").font(.headline)
         } header: {
             Text("开始")
-        } footer: {
-            Text("系统会显示正在录屏。LiveSub 只读取声音，画面会直接丢弃，声音不会离开这台设备。")
         }
     }
 
     private var statusSection: some View {
         Section("状态") {
             LabeledContent("声音", value: model.receivingAudio ? "接收中" : "没有声音")
-            LabeledContent("英文识别", value: model.speechState)
-            LabeledContent("中文翻译") {
+            LabeledContent("\(model.settings.language.label)识别", value: model.speechState)
+            LabeledContent("翻译成\(model.settings.language.other.label)") {
                 switch model.translationStatus {
                 case .installed: Text("已就绪")
                 case .supported: Button("下载语言包") { requestDownload() }
@@ -66,7 +85,7 @@ struct ContentView: View {
                 default: Text("检查中…")
                 }
             }
-            LabeledContent("英文延迟", value: format(model.englishLatency))
+            LabeledContent("识别延迟", value: format(model.speechLatency))
             LabeledContent("翻译用时", value: format(model.translationTime))
         }
     }
@@ -85,13 +104,14 @@ struct ContentView: View {
         } header: {
             Text("设置")
         } footer: {
-            Text("快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。")
+            Text("超细每种语言只显示一行，最不占画面。快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。")
         }
     }
 
     private func requestDownload() {
         downloadRequest = .init(
-            source: TranslationEngine.source, target: TranslationEngine.target,
+            source: model.settings.language.translationLanguage,
+            target: model.settings.language.other.translationLanguage,
             preferredStrategy: TranslationEngine.strategy(highFidelity: model.settings.highFidelity))
     }
 
@@ -106,10 +126,33 @@ private struct CaptionPreview: UIViewRepresentable {
     func updateUIView(_ view: CaptionLayerView, context: Context) {}
 }
 
+private struct BigLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .font(.title3.bold())
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(color, in: .rect(cornerRadius: 14))
+            .contentShape(.rect)
+    }
+}
+
+/// The system's own button is a small icon. This stretches its tap area over the whole view.
+private final class WideBroadcastPicker: RPSystemBroadcastPickerView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for case let button as UIButton in subviews { button.frame = bounds }
+    }
+}
+
 /// iOS only allows a screen broadcast to start from this system button.
 private struct BroadcastButton: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
-        let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        let picker = WideBroadcastPicker(frame: CGRect(x: 0, y: 0, width: 300, height: 56))
         picker.showsMicrophoneButton = false
         picker.preferredExtension = Self.extensionID
         return picker

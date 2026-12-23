@@ -7,6 +7,7 @@ final class AudioReceiver: @unchecked Sendable {
     /// Called on the receiver's private queue.
     var onPacket: (@Sendable (Packet) -> Void)?
     var onEvent: (@Sendable (String) -> Void)?
+    var onConnectedChange: (@Sendable (Bool) -> Void)?
 
     // All mutable state below is only touched on this queue.
     private let queue = DispatchQueue(label: "livesub.receiver", qos: .userInitiated)
@@ -55,6 +56,7 @@ final class AudioReceiver: @unchecked Sendable {
         connection = new
         new.start(queue: queue)
         onEvent?("extension connected")
+        onConnectedChange?(true)
         receive(on: new, decoder: PacketDecoder())
     }
 
@@ -82,5 +84,6 @@ final class AudioReceiver: @unchecked Sendable {
         connection.cancel()
         self.connection = nil
         onEvent?("extension disconnected: \(reason)")
+        onConnectedChange?(false)
     }
 }
