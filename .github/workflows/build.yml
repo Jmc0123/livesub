@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unit tests
+        run: swift test --package-path CaptionCore
+
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+
+      # Unsigned on purpose: Sideloadly signs the app on Windows with the user's own Apple ID.
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project LiveSub.xcodeproj -scheme LiveSub -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee build.log | grep -E 'error|warning|BUILD' || {
+              tail -n 60 build.log
+              exit 1
+            }
+
+      - name: Package IPA
+        run: |
+          app=build/Build/Products/Release-iphoneos/LiveSub.app
+          test -d "$app/PlugIns/LiveSubBroadcast.appex"
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry LiveSub.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: LiveSub.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

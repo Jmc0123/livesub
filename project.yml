@@ -1,0 +1,66 @@
+name: LiveSub
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "26.4"
+packages:
+  CaptionCore:
+    path: CaptionCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  LiveSub:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - target: LiveSubBroadcast
+      - package: CaptionCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.livesub.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: LiveSub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Keeps the app running while the Twitch app is in front.
+        UIBackgroundModes: [audio]
+        NSSpeechRecognitionUsageDescription: LiveSub turns the audio playing on this device into captions. Audio never leaves the device.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  LiveSubBroadcast:
+    type: app-extension
+    platform: iOS
+    sources: [Broadcast]
+    dependencies:
+      - package: CaptionCore
+      - sdk: ReplayKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.livesub.app.broadcast
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Broadcast/Info.plist
+      properties:
+        CFBundleDisplayName: LiveSub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+schemes:
+  LiveSub:
+    build:
+      targets:
+        LiveSub: all

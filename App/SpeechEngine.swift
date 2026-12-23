@@ -1,0 +1,163 @@
+import AVFoundation
+import CaptionCore
+import Foundation
+import Speech
+
+/// On-device English speech recognition fed with external audio.
+final class SpeechEngine: @unchecked Sendable {
+    struct Output: Sendable {
+        let text: String
+        let isFinal: Bool
+        /// Seconds from the sound being captured to this result.
+        let latency: Double?
+    }
+
+    enum Failure: LocalizedError {
+        case unavailable, unsupportedLocale, noAudioFormat
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable: "这台设备不支持 Apple 的本地语音识别"
+            case .unsupportedLocale: "不支持英文识别"
+            case .noAudioFormat: "语音模型还没准备好"
+            }
+        }
+    }
+
+    private let sourceFormat = AVAudioFormat(
+        commonFormat: .pcmFormatInt16, sampleRate: LinkConfig.sampleRate, channels: 1, interleaved: true)!
+
+    // Audio arrives on the network queue while results arrive elsewhere, hence the lock.
+    private let lock = NSLock()
+    private var input: AsyncStream<AnalyzerInput>.Continuation?
+    private var targetFormat: AVAudioFormat?
+    private var converter: AVAudioConverter?
+    private var clock = StreamClock()
+    private var lastAudio = 0.0
+    private var filledSilence = 0.0
+
+    /// Runs until cancelled or until the recogniser fails.
+    func run(
+        fast: Bool,
+        onState: @escaping @Sendable (String) -> Void,
+        onOutput: @escaping @Sendable (Output) -> Void
+    ) async throws {
+        guard SpeechTranscriber.isAvailable else { throw Failure.unavailable }
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else {
+            throw Failure.unsupportedLocale
+        }
+
+        let transcriber = SpeechTranscriber(
+            locale: locale,
+            transcriptionOptions: [],
+            reportingOptions: fast ? [.volatileResults, .fastResults] : [.volatileResults],
+            attributeOptions: [])
+
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            onState("正在下载英文语音模型…")
+            try await request.downloadAndInstall()
+        }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+            throw Failure.noAudioFormat
+        }
+
+        let analyzer = SpeechAnalyzer(
+            modules: [transcriber],
+            options: .init(priority: .userInitiated, modelRetention: .processLifetime))
+        // Bounded, so a stalled recogniser cannot use up all memory.
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(500))
+
+        try await analyzer.start(inputSequence: stream)
+        open(continuation, format: format)
+        defer { close() }
+        onState("识别已就绪")
+
+        try await withTaskCancellationHandler {
+            for try await result in transcriber.results {
+                let now = ProcessInfo.processInfo.systemUptime
+                onOutput(Output(
+                    text: String(result.text.characters),
+                    isFinal: result.isFinal,
+                    latency: latency(at: result.range.end.seconds, now: now)))
+            }
+        } onCancel: {
+            continuation.finish()
+            Task { await analyzer.cancelAndFinishNow() }
+        }
+    }
+
+    func feed(pcm: Data, uptimeNanos: UInt64) {
+        lock.withLock {
+            lastAudio = ProcessInfo.processInfo.systemUptime
+            filledSilence = 0
+            push(pcm, capturedAt: Double(uptimeNanos) / 1e9)
+        }
+    }
+
+    /// Some apps send nothing at all while paused. A little silence lets the recogniser finish its phrase.
+    func fillSilenceIfIdle() {
+        lock.withLock {
+            guard lastAudio > 0, filledSilence < 1.5,
+                  ProcessInfo.processInfo.systemUptime - lastAudio > 0.6 else { return }
+            let seconds = 0.3
+            filledSilence += seconds
+            push(Data(count: Int(LinkConfig.sampleRate * seconds) * 2), capturedAt: nil)
+        }
+    }
+
+    // MARK: - Private
+
+    private func open(_ continuation: AsyncStream<AnalyzerInput>.Continuation, format: AVAudioFormat) {
+        lock.withLock {
+            input = continuation
+            targetFormat = format
+            converter = format == sourceFormat ? nil : AVAudioConverter(from: sourceFormat, to: format)
+            clock = StreamClock()
+        }
+    }
+
+    private func close() {
+        lock.withLock {
+            input?.finish()
+            input = nil
+        }
+    }
+
+    private func latency(at time: Double, now: Double) -> Double? {
+        lock.withLock { clock.latency(ofStreamTime: time, now: now) }
+    }
+
+    /// Caller must hold the lock.
+    private func push(_ pcm: Data, capturedAt uptime: Double?) {
+        let frames = AVAudioFrameCount(pcm.count / 2)
+        guard let input, frames > 0,
+              let source = AVAudioPCMBuffer(pcmFormat: sourceFormat, frameCapacity: frames),
+              let samples = source.int16ChannelData else { return }
+        source.frameLength = frames
+        pcm.withUnsafeBytes { bytes in
+            UnsafeMutableRawPointer(samples[0]).copyMemory(from: bytes.baseAddress!, byteCount: Int(frames) * 2)
+        }
+        guard let buffer = convert(source) else { return }
+        input.yield(AnalyzerInput(buffer: buffer))
+        clock.advance(seconds: Double(frames) / LinkConfig.sampleRate, capturedAt: uptime)
+    }
+
+    private func convert(_ source: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let converter, let targetFormat else { return source }
+        let capacity = AVAudioFrameCount(
+            Double(source.frameLength) * targetFormat.sampleRate / sourceFormat.sampleRate) + 64
+        guard let result = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else { return nil }
+        var supplied = false
+        converter.convert(to: result, error: nil) { _, status in
+            if supplied {
+                status.pointee = .noDataNow
+                return nil
+            }
+            supplied = true
+            status.pointee = .haveData
+            return source
+        }
+        return result.frameLength > 0 ? result : nil
+    }
+}
