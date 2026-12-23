@@ -37,7 +37,8 @@ final class CaptionPiP: NSObject {
         let controller = AVPictureInPictureController(contentSource: .init(
             sampleBufferDisplayLayer: view.displayLayer, playbackDelegate: self))
         controller.delegate = self
-        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        // Leaving the app must not open the window. It opens only when the user taps the button.
+        controller.canStartPictureInPictureAutomaticallyFromInline = false
         controller.requiresLinearPlayback = true // hides the skip buttons
         self.controller = controller
     }
