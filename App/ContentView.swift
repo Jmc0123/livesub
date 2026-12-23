@@ -13,7 +13,8 @@ struct ContentView: View {
                 // Outside the Form on purpose: a scrolled-away row is removed, and PiP needs this view on screen.
                 CaptionPreview(pip: model.pip)
                     .aspectRatio(model.settings.shape.canvas, contentMode: .fit)
-                    .frame(maxHeight: 260)
+                    // Limits the height to 260 through the width. A maxHeight would leave empty space around low shapes.
+                    .frame(maxWidth: 260 * model.settings.shape.canvas.width / model.settings.shape.canvas.height)
                 Form {
                     startSection
                     statusSection
