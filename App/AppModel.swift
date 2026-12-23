@@ -11,6 +11,8 @@ final class AppModel {
     private(set) var speechState = "准备中…"
     private(set) var receivingAudio = false
     private(set) var capturing = false
+    /// The system is recording the screen, whether or not our extension has connected.
+    private(set) var screenRecorded = false
     private(set) var pipActive = false
     private(set) var translationStatus: LanguageAvailability.Status?
     private(set) var speechLatency: Double?
@@ -21,6 +23,7 @@ final class AppModel {
 
     let log = DebugLog()
     @ObservationIgnored let pip = CaptionPiP()
+    @ObservationIgnored let starter = BroadcastStarter()
 
     @ObservationIgnored private let receiver = AudioReceiver()
     @ObservationIgnored private let speech = SpeechEngine()
@@ -50,6 +53,13 @@ final class AppModel {
         // Its own task, so it does not stop if SwiftUI rebuilds the view.
         Task { await heartbeat() }
         await refreshTranslationStatus()
+        #if DEBUG
+        // The smoke test cannot tap the screen, so it asks the app to press its own start button.
+        if ProcessInfo.processInfo.environment["PRESS_START"] != nil {
+            try? await Task.sleep(for: .seconds(1))
+            starter.press()
+        }
+        #endif
     }
 
     func refreshTranslationStatus() async {
@@ -93,6 +103,7 @@ final class AppModel {
                 addLog("ext: \(text)")
             }
         }
+        starter.onEvent = { [weak self] in self?.log.add($0) }
         background.onEvent = { [weak self] in self?.log.add($0) }
         pip.onEvent = { [weak self] message in
             MainActor.assumeIsolated { self?.log.add(message) }
@@ -216,6 +227,7 @@ final class AppModel {
             ticks += 1
             speech.fillSilenceIfIdle()
             translation.tick()
+            checkScreenRecording()
             if receivingAudio && now - lastAudio > 2 { receivingAudio = false }
             if lastCaption > 0 && now - lastCaption > 10 {
                 store.clear()
@@ -224,6 +236,15 @@ final class AppModel {
             if ticks % 5 == 0 { render() } // keeps the PiP window fresh even without new text
             if ticks % 50 == 0 { logHeartbeat() }
         }
+    }
+
+    /// Tells "the broadcast never started" apart from "it started but the extension did not connect".
+    private func checkScreenRecording() {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let recorded = scene?.traitCollection.sceneCaptureState == .active
+        guard recorded != screenRecorded else { return }
+        screenRecorded = recorded
+        log.add("screen recording: \(recorded ? "on" : "off")")
     }
 
     private func logHeartbeat() {

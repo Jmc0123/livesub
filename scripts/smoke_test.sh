@@ -31,13 +31,15 @@ step "waiting for simulator"
 xcrun simctl bootstatus "$device" | tail -n 3
 step "installing"
 xcrun simctl install "$device" "$app"
-pid=$(xcrun simctl launch "$device" "$bundle" | awk '{print $2}')
+pid=$(SIMCTL_CHILD_PRESS_START=1 xcrun simctl launch "$device" "$bundle" | awk '{print $2}')
 log="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/livesub-log.txt"
 # Always keep the app's own log, even when a later step fails.
 trap 'cp "$log" "$out/app-log.txt" && cat "$log"' EXIT
 
 step "launched, pid $pid"
 for _ in $(seq 30); do grep -q "listener ready" "$log" 2>/dev/null && break; sleep 1; done
+sleep 4
+xcrun simctl io "$device" screenshot "$out/start.png" || step "screenshot failed (not fatal)"
 python3 scripts/send_audio.py "$out/speech.wav"
 sleep 2
 xcrun simctl io "$device" screenshot "$out/screen.png" || step "screenshot failed (not fatal)"
@@ -48,4 +50,5 @@ step "checking"
 kill -0 "$pid" || { echo "FAIL: the app is no longer running"; exit 1; }
 grep -q "extension connected" "$log" || { echo "FAIL: no audio connection"; exit 1; }
 grep -Eq "alive .* audio [1-9]" "$log" || { echo "FAIL: audio was not received"; exit 1; }
+grep -q "start button: pressed" "$log" || { echo "FAIL: the start button did nothing"; exit 1; }
 echo "PASS"

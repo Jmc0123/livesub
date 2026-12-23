@@ -1,4 +1,3 @@
-import ReplayKit
 import SwiftUI
 import Translation
 
@@ -58,14 +57,21 @@ struct ContentView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("3. 开始抓取声音").font(.headline)
-                BigLabel(
-                    title: model.capturing ? "正在抓取（点这里停止）" : "开始抓取",
-                    symbol: model.capturing ? "checkmark.circle.fill" : "record.circle",
-                    color: model.capturing ? .green : .red)
-                    // The invisible system button covers the whole label, so any tap on it works.
-                    .overlay { BroadcastButton().opacity(0.02) }
-                    .accessibilityElement(children: .contain)
+                HStack(spacing: 10) {
+                    Button { model.starter.press() } label: {
+                        BigLabel(
+                            title: model.capturing ? "正在抓取（点这里停止）" : "开始抓取",
+                            symbol: model.capturing ? "checkmark.circle.fill" : "record.circle",
+                            color: model.capturing ? .green : .red)
+                    }
+                    .buttonStyle(.plain)
+                    SystemBroadcastButton(starter: model.starter)
+                        .frame(width: 56, height: 56)
+                        .background(model.capturing ? .green : .red, in: .rect(cornerRadius: 14))
+                }
                 Text("弹出窗口后点“开始直播”，再点旁边空白处关掉。画面不会传出去，LiveSub 只读取声音。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text("没有弹出窗口？点右边的小图标，或打开控制中心，长按屏幕录制按钮，选 LiveSub。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Text("4. 打开 Twitch、YouTube 或其他视频").font(.headline)
@@ -76,6 +82,7 @@ struct ContentView: View {
 
     private var statusSection: some View {
         Section("状态") {
+            LabeledContent("录屏", value: recordingState)
             LabeledContent("声音", value: model.receivingAudio ? "接收中" : "没有声音")
             LabeledContent("\(model.settings.language.label)识别", value: model.speechState)
             LabeledContent("翻译成\(model.settings.language.other.label)") {
@@ -89,6 +96,11 @@ struct ContentView: View {
             LabeledContent("识别延迟", value: format(model.speechLatency))
             LabeledContent("翻译用时", value: format(model.translationTime))
         }
+    }
+
+    private var recordingState: String {
+        if model.capturing { return "已连接" }
+        return model.screenRecorded ? "正在录屏，但没有连上 LiveSub" : "未开始"
     }
 
     private var settingsSection: some View {
@@ -140,34 +152,6 @@ private struct BigLabel: View {
             .background(color, in: .rect(cornerRadius: 14))
             .contentShape(.rect)
     }
-}
-
-/// The system's own button is a small icon. This stretches its tap area over the whole view.
-private final class WideBroadcastPicker: RPSystemBroadcastPickerView {
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        for case let button as UIButton in subviews { button.frame = bounds }
-    }
-}
-
-/// iOS only allows a screen broadcast to start from this system button.
-private struct BroadcastButton: UIViewRepresentable {
-    func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
-        let picker = WideBroadcastPicker(frame: CGRect(x: 0, y: 0, width: 300, height: 56))
-        picker.showsMicrophoneButton = false
-        picker.preferredExtension = Self.extensionID
-        return picker
-    }
-
-    func updateUIView(_ view: RPSystemBroadcastPickerView, context: Context) {}
-
-    /// Read at run time because sideloading tools change bundle identifiers.
-    private static let extensionID: String? = {
-        guard let folder = Bundle.main.builtInPlugInsURL,
-              let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        else { return nil }
-        return items.first { $0.pathExtension == "appex" }.flatMap { Bundle(url: $0)?.bundleIdentifier }
-    }()
 }
 
 private struct DebugLogView: View {
