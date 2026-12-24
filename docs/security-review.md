@@ -1,6 +1,6 @@
 # LiveSub security and privacy review
 
-**Reviewed:** commit `a666009` (build 10), 24 December 2026. **Method:** AI-assisted reading of the source, git history, CI log and Apple's documentation. This was not a penetration test: no attack below has been run on a device. The findings and their line numbers describe that commit. [Changes since the review](#changes-since-the-review) lists what was fixed afterwards.
+**Reviewed:** commit `4959327` (build 10), 24 December 2026. **Method:** AI-assisted reading of the source, git history, CI log and Apple's documentation. This was not a penetration test: no attack below has been run on a device. The findings and their line numbers describe that commit. [Changes since the review](#changes-since-the-review) lists what was fixed afterwards.
 
 **Summary.** The code has no upload path for audio or captions, and screen frames are dropped. The main weakness is the local socket between the two processes. Neither side checks who the other is, so another app on the same device could feed LiveSub fake audio or, in the worst case, receive the real audio.
 
@@ -68,7 +68,7 @@ Threats 1 to 4 need a hostile app running on the same device while LiveSub is in
 
 ## Changes since the review
 
-Fixes 2 to 4 are in commit `0aa4ad8`. They make the attacks harder and easier to notice, but **the link still has no authentication**, so threats 1 and 2 remain open.
+Fixes 2 to 4 are in commit `33d6dd7`. They make the attacks harder and easier to notice, but **the link still has no authentication**, so threats 1 and 2 remain open.
 
 - The port opens when the caption window opens, the start button is pressed or a screen recording is detected, and closes when none of these apply.
 - Audio messages are limited to 64 KB and status messages to 1 KB, both checked from the header. A sender that goes too fast is slowed down.
