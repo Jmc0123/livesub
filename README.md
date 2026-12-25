@@ -8,7 +8,7 @@ LiveSub shows live bilingual captions for the audio playing on an iPad or iPhone
 - **Works across apps.** It listens to the system audio, so the video app needs no support for captions.
 - **Installs from Windows.** GitHub builds the app, so no Mac is needed.
 
-<sub>The picture above is an illustration. The caption window's colours, shape and size match the app. The pictures below are real screenshots, with account details removed.</sub>
+<sub>The picture above is an illustration. The caption window has the app's colours and shape, but is drawn a little larger than iOS allows. The pictures below are real screenshots, with account details removed.</sub>
 
 ## Use it
 
