@@ -1,10 +1,78 @@
-# LiveSub
+![LiveSub: captions floating over a video, with the original on top and the translation below](docs/images/hero.png)
 
-Live bilingual captions for any audio playing on an iPhone or iPad, in a floating window over apps such as Twitch. The spoken language is on top and the translation below: English to Simplified Chinese, or Chinese to English.
+**English** | [简体中文](README.zh-CN.md)
 
-Speech recognition and translation both run on the device. No audio is uploaded and no API key is needed.
+LiveSub shows live bilingual captions for the audio playing on an iPad or iPhone, in a small window that floats over apps such as Twitch. It translates English to Simplified Chinese, or Chinese to English.
 
-> Status: early prototype. The first build ran on an iPad with an A14 chip. Long sessions and iPhone are not tested yet.
+- **On the device.** Speech recognition and translation run locally. No audio is uploaded, and there is no account or API key.
+- **Works across apps.** It listens to the system audio, so the video app needs no support for captions.
+- **Installs from Windows.** GitHub builds the app, so no Mac is needed.
+
+<sub>The picture above is an illustration. The caption window's colours, shape and size match the app. The pictures below are real screenshots, with account details removed.</sub>
+
+## Use it
+
+The app's interface is in Chinese. This is what each part does:
+
+![The main screen with English labels for each step](docs/images/steps-en.png)
+
+1. **Pick the language** spoken in the video. If the status section shows **下载语言包**, tap it to download the translation pack.
+2. **Open the caption window** with the blue button.
+3. **Start capturing** with the red button, choose **Start Broadcast**, then tap outside the dialog to close it. iOS shows its recording indicator while LiveSub listens. The video frames are thrown away.
+4. **Play your video.** The captions stay on top.
+
+To finish, tap **正在抓取（点这里停止）** and stop the broadcast in the dialog. Then close the caption window and swipe LiveSub away in the app switcher. Until you do that, it keeps running in the background and uses some battery.
+
+You can change the window shape, text size, recognition speed and translation quality under **设置**, at the bottom of the same screen.
+
+### If something goes wrong
+
+| Problem | Try this |
+| --- | --- |
+| The red button opens nothing | Tap the grey icon beside it. Or open Control Center, hold the screen recording button and choose LiveSub. |
+| The preview still says "Captions will appear here" | No audio is arriving. Stop the capture and start it again. This was seen once, right after installing. |
+| The captions vanish when you change apps | Another app opened its own Picture in Picture window, and iOS allows only one. On iPad, turn off **Settings > Multitasking & Gestures > Start PiP Automatically**. |
+| The app no longer opens | The 7 days are over. Install it again. |
+
+## Install it
+
+You need:
+
+- an iPad or iPhone with iOS or iPadOS 26.4 or later that supports Apple's on-device `SpeechTranscriber`
+- a Windows PC, a cable and an Apple ID
+- [Sideloadly](https://sideloadly.io), with iTunes and iCloud from Apple's website. The Microsoft Store versions do not work with it.
+
+**1. Download the app.** Sign in to GitHub, open the latest green run on the [Build page](https://github.com/Jmc0123/livesub/actions/workflows/build.yml) and download `LiveSub.ipa` under **Artifacts**. Builds are kept for 30 days. If there is none, fork this repository and run the workflow in your fork.
+
+**2. Install it with Sideloadly.** Connect the device by cable and unlock it.
+
+![Sideloadly with the five things to check](docs/images/install-en.png)
+
+Keep app extensions enabled in the advanced options, because the audio capture is one.
+
+**3. Allow it on the device.** Turn on **Settings > Privacy & Security > Developer Mode**. If iOS says the developer is not trusted, open **Settings > General > VPN & Device Management** and trust your Apple ID.
+
+### Keep it working after 7 days
+
+Apple limits apps signed with a free account to 7 days. The top right corner of LiveSub shows the days left. Sideloadly can renew the app by itself:
+
+1. Leave the automatic refresh button blue when you install.
+2. In iTunes, open the device's **Summary** page and turn on **Sync with this iPad over Wi-Fi**.
+3. Keep Sideloadly's background program running, with the PC and the device on the same Wi-Fi.
+
+If the number returns to 7, the renewal worked. I have not yet confirmed this over a full week. Otherwise, install again by cable.
+
+## Status
+
+A personal project, tested by one person on an iPad with an A14 chip (iPadOS 27) and an iPhone 14 Pro Max. In one test on the iPad, captions appeared about 1 second after the speech, and each translation took 0.05 to 0.16 seconds.
+
+Known limits:
+
+- You choose the spoken language by hand. It is not detected.
+- iOS decides where the window can rest and how large it can be.
+- Apps with copy protection may provide no audio.
+- Fast speech and slang cause mistakes.
+- High-quality translation needs Apple Intelligence. The default fast mode does not.
 
 ## How it works
 
@@ -35,35 +103,7 @@ flowchart LR
 
 The full [security and privacy review](docs/security-review.md) covers the data flow, the threats and what has not been tested.
 
-## Requirements
-
-- iOS or iPadOS 26.4 or later, on a device that supports Apple's on-device `SpeechTranscriber`
-- High-quality translation also needs Apple Intelligence. The default fast mode does not.
-
-## Build and install from Windows
-
-No Mac is needed. GitHub Actions builds an unsigned `LiveSub.ipa`.
-
-1. Open the latest successful run under **Actions** and download `LiveSub.ipa`.
-2. Connect the phone by cable and open the file in [Sideloadly](https://sideloadly.io). Keep app extensions enabled, because the audio capture is one.
-3. Sign in with an Apple ID and install. With a free account the app must be reinstalled every 7 days. The top right corner shows how many days are left.
-4. On the phone, turn on **Settings > Privacy & Security > Developer Mode**, then trust the developer profile under **Settings > General > VPN & Device Management**.
-
-## Use
-
-1. Choose the language spoken in the video. Download the language pack if the app asks.
-2. Open the caption window.
-3. Tap **开始抓取** and start the broadcast.
-4. Switch to Twitch. Keep it full screen, because iOS allows only one Picture in Picture window. If another app replaces the captions, a notification brings them back.
-
-## Known limits
-
-- The spoken language is chosen by hand. It is not detected automatically.
-- iOS decides where a Picture in Picture window can rest and how small it can be.
-- Apps with copy protection may provide no audio.
-- Fast speech and slang cause recognition and translation errors.
-
-## Layout
+## Code layout
 
 - `CaptionCore/`: packet format, caption state and translation scheduling, with unit tests
 - `Broadcast/`: the broadcast extension
