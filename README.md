@@ -12,18 +12,23 @@ LiveSub shows live bilingual captions for the audio playing on an iPad or iPhone
 
 ## Use it
 
-The app's interface is in Chinese. This is what each part does:
+The interface is available in English and Chinese. The **EN / 中文** button at the top switches it.
 
 ![The main screen with English labels for each step](docs/images/steps-en.png)
 
-1. **Pick the language** spoken in the video. If the status section shows **下载语言包**, tap it to download the translation pack.
+1. **Pick the language** spoken in the video. If the status section shows **Download language**, tap it to download the translation pack.
 2. **Open the caption window** with the blue button.
 3. **Start capturing** with the red button, choose **Start Broadcast**, then tap outside the dialog to close it. iOS shows its recording indicator while LiveSub listens. The video frames are thrown away.
 4. **Play your video.** The captions stay on top.
 
-To finish, tap **正在抓取（点这里停止）** and stop the broadcast in the dialog. Then close the caption window and swipe LiveSub away in the app switcher. Until you do that, it keeps running in the background and uses some battery.
+To finish, tap **Capturing (tap to stop)** and stop the broadcast in the dialog. Then close the caption window and swipe LiveSub away in the app switcher. Until you do that, it keeps running in the background and uses some battery.
 
-You can change the window shape, text size, recognition speed and translation quality under **设置**, at the bottom of the same screen.
+You can change the window shape, text size, recognition speed and translation quality under **Settings**, at the bottom of the same screen.
+
+Two switches are trials that have not been tested on a real device yet. Both are off at first:
+
+- **New capture method** (iOS 27) uses ScreenCaptureKit instead of the screen broadcast, to avoid its 3-second countdown.
+- **Clear background** draws the captions without the black box. iOS may still show the window in black.
 
 ### If something goes wrong
 

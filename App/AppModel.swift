@@ -16,6 +16,7 @@ final class AppModel {
     private var capturingDirectly = false
     /// Error code of the last direct capture that failed.
     private(set) var directProblem: Int?
+    private(set) var canCaptureDirectly = false
     /// The system is recording the screen, whether or not our extension has connected.
     private(set) var screenRecorded = false
     /// Another app holds the port, so audio could be going there.
@@ -54,6 +55,8 @@ final class AppModel {
         launched = true
         log.add("launch, iOS \(UIDevice.current.systemVersion)")
 
+        canCaptureDirectly = direct?.isAvailable == true
+        log.add("direct capture available: \(canCaptureDirectly)")
         connectParts()
         background.start()
         pip.prepare()
@@ -74,7 +77,6 @@ final class AppModel {
         #endif
     }
 
-    var canCaptureDirectly: Bool { direct?.isAvailable == true }
     var usesDirectCapture: Bool { settings.directCapture && canCaptureDirectly }
 
     /// Also stops, when capturing.

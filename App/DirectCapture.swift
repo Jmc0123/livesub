@@ -103,10 +103,16 @@ final class ScreenAudioCapture: NSObject, DirectCapture, @unchecked Sendable {
         }
     }
 
+    /// An active picker stays available in the system's own controls, so it is switched off when not needed.
+    private func closeDialog() {
+        DispatchQueue.main.async { SCContentSharingPicker.shared.isActive = false }
+    }
+
     private func ended(_ ended: SCStream, message: String, code: Int?) {
         queue.async {
             guard self.stream === ended else { return }
             self.stream = nil
+            self.closeDialog()
             self.onEvent?("direct capture: \(message)", code)
             self.onRunningChange?(false)
         }
@@ -122,10 +128,12 @@ extension ScreenAudioCapture: SCContentSharingPickerObserver {
     }
 
     func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
+        closeDialog()
         onEvent?("direct capture: dialog cancelled", nil)
     }
 
     func contentSharingPickerStartDidFailWithError(_ error: any Error) {
+        closeDialog()
         onEvent?("direct capture: dialog failed: \(error)", (error as NSError).code)
     }
 }
