@@ -51,6 +51,11 @@ kill -0 "$pid" || { echo "FAIL: the app is no longer running"; exit 1; }
 grep -q "extension connected" "$log" || { echo "FAIL: no audio connection"; exit 1; }
 grep -Eq "alive .* audio [1-9]" "$log" || { echo "FAIL: audio was not received"; exit 1; }
 grep -q "start button: pressed" "$log" || { echo "FAIL: the start button did nothing"; exit 1; }
+# Second launch: the English interface and the clear caption background, to be checked by eye.
+xcrun simctl terminate "$device" "$bundle"
+SIMCTL_CHILD_ENGLISH=1 SIMCTL_CHILD_CLEAR=1 xcrun simctl launch "$device" "$bundle"
+sleep 4
+xcrun simctl io "$device" screenshot "$out/english.png" || step "screenshot failed (not fatal)"
 # Leaving the app shows the home screen, where the app icon can be checked by eye.
 xcrun simctl terminate "$device" "$bundle"
 sleep 2

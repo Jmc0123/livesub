@@ -1,7 +1,7 @@
 import AVFoundation
 import CaptionCore
 
-/// Converts whatever ReplayKit delivers (often 44.1 kHz stereo, sometimes big-endian)
+/// Converts whatever ReplayKit or ScreenCaptureKit delivers (often 44.1 kHz stereo, sometimes big-endian)
 /// into mono 16 kHz Int16.
 final class MonoConverter {
     enum Failure: Error { case noFormat, noBuffer, copy(OSStatus) }

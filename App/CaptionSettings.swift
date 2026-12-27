@@ -6,7 +6,7 @@ enum SpokenLanguage: String, Codable, CaseIterable, Identifiable {
 
     var id: Self { self }
     var other: SpokenLanguage { self == .english ? .chinese : .english }
-    var label: String { self == .english ? "英文" : "中文" }
+    var label: LocalText { self == .english ? LocalText("英文", "English") : LocalText("中文", "Chinese") }
     var speechLocale: Locale { Locale(identifier: self == .english ? "en-US" : "zh-CN") }
     var translationLanguage: Locale.Language {
         Locale.Language(identifier: self == .english ? "en" : "zh-Hans")
@@ -21,12 +21,12 @@ struct CaptionSettings: Codable, Equatable {
         case line, slim, standard, tall
 
         var id: Self { self }
-        var label: String {
+        var label: LocalText {
             switch self {
-            case .line: "超细"
-            case .slim: "细长"
-            case .standard: "标准"
-            case .tall: "高"
+            case .line: LocalText("超细", "Thin")
+            case .slim: LocalText("细长", "Slim")
+            case .standard: LocalText("标准", "Standard")
+            case .tall: LocalText("高", "Tall")
             }
         }
         /// Canvas size in pixels. The Picture in Picture window copies this aspect ratio.
@@ -52,15 +52,39 @@ struct CaptionSettings: Codable, Equatable {
     var fontSize = 56.0
     var highFidelity = false
     var fastRecognition = true
+    var interface = AppLanguage.chinese
+    /// Use ScreenCaptureKit (iOS 27) instead of the broadcast extension.
+    var directCapture = false
+    var clearBackground = false
 
     private static let key = "captionSettings.v2"
 
     static func load() -> CaptionSettings {
-        UserDefaults.standard.data(forKey: key)
-            .flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? CaptionSettings()
+        if let saved = UserDefaults.standard.data(forKey: key)
+            .flatMap({ try? JSONDecoder().decode(Self.self, from: $0) }) { return saved }
+        var fresh = CaptionSettings()
+        if Locale.preferredLanguages.first?.hasPrefix("zh") != true { fresh.interface = .english }
+        return fresh
     }
 
     func save() {
         UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key)
+    }
+}
+
+extension CaptionSettings {
+    /// Settings saved by an older version lack the newer keys. The generated decoder would reject them,
+    /// and the user would lose every choice after an update.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        language = try values.decodeIfPresent(SpokenLanguage.self, forKey: .language) ?? language
+        shape = try values.decodeIfPresent(Shape.self, forKey: .shape) ?? shape
+        fontSize = try values.decodeIfPresent(Double.self, forKey: .fontSize) ?? fontSize
+        highFidelity = try values.decodeIfPresent(Bool.self, forKey: .highFidelity) ?? highFidelity
+        fastRecognition = try values.decodeIfPresent(Bool.self, forKey: .fastRecognition) ?? fastRecognition
+        interface = try values.decodeIfPresent(AppLanguage.self, forKey: .interface) ?? interface
+        directCapture = try values.decodeIfPresent(Bool.self, forKey: .directCapture) ?? directCapture
+        clearBackground = try values.decodeIfPresent(Bool.self, forKey: .clearBackground) ?? clearBackground
     }
 }

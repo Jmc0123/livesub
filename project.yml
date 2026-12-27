@@ -16,7 +16,9 @@ targets:
   LiveSub:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      - Broadcast/MonoConverter.swift # also used by DirectCapture
     dependencies:
       - target: LiveSubBroadcast
       - package: CaptionCore
@@ -32,8 +34,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        # Keeps the app running while the Twitch app is in front.
-        UIBackgroundModes: [audio]
+        # Keep the app, and its own capture on iOS 27, running while the Twitch app is in front.
+        UIBackgroundModes: [audio, screen-capture]
         NSSpeechRecognitionUsageDescription: LiveSub turns the audio playing on this device into captions. Audio never leaves the device.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

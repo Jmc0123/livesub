@@ -8,9 +8,14 @@ import UIKit
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var speechState = "准备中…"
+    private(set) var speechState = LocalText("准备中…", "Preparing…")
     private(set) var receivingAudio = false
-    private(set) var capturing = false
+    /// Sound is coming in through the broadcast extension or through the direct capture.
+    var capturing: Bool { linkConnected || capturingDirectly }
+    private var linkConnected = false
+    private var capturingDirectly = false
+    /// Error code of the last direct capture that failed.
+    private(set) var directProblem: Int?
     /// The system is recording the screen, whether or not our extension has connected.
     private(set) var screenRecorded = false
     /// Another app holds the port, so audio could be going there.
@@ -27,6 +32,7 @@ final class AppModel {
     @ObservationIgnored let pip = CaptionPiP()
     @ObservationIgnored let starter = BroadcastStarter()
 
+    @ObservationIgnored private let direct = makeDirectCapture()
     @ObservationIgnored private let receiver = AudioReceiver()
     @ObservationIgnored private let speech = SpeechEngine()
     @ObservationIgnored private let translation = TranslationEngine()
@@ -58,16 +64,30 @@ final class AppModel {
         await refreshTranslationStatus()
         #if DEBUG
         // The smoke test cannot tap the screen, so it asks the app to press its own start button.
-        if ProcessInfo.processInfo.environment["PRESS_START"] != nil {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["ENGLISH"] != nil { settings.interface = .english }
+        if environment["CLEAR"] != nil { settings.clearBackground = true }
+        if environment["PRESS_START"] != nil {
             try? await Task.sleep(for: .seconds(1))
             startCapture()
         }
         #endif
     }
 
+    var canCaptureDirectly: Bool { direct?.isAvailable == true }
+    var usesDirectCapture: Bool { settings.directCapture && canCaptureDirectly }
+
+    /// Also stops, when capturing.
     func startCapture() {
-        startPressed = now
-        starter.press()
+        directProblem = nil
+        if capturingDirectly {
+            direct?.stop()
+        } else if usesDirectCapture && !linkConnected {
+            direct?.start()
+        } else {
+            startPressed = now
+            starter.press()
+        }
     }
 
     func refreshTranslationStatus() async {
@@ -99,7 +119,7 @@ final class AppModel {
         }
         receiver.onEvent = addLog
         receiver.onConnectedChange = { [weak self] connected in
-            Task { @MainActor in self?.capturing = connected }
+            Task { @MainActor in self?.linkConnected = connected }
         }
         receiver.onPortTakenChange = { [weak self] taken in
             Task { @MainActor in self?.portTaken = taken }
@@ -113,6 +133,19 @@ final class AppModel {
             case let .status(text):
                 addLog("ext: \(text)")
             }
+        }
+        direct?.onEvent = { [weak self] message, errorCode in
+            Task { @MainActor in
+                self?.log.add(message)
+                if let errorCode { self?.directProblem = errorCode }
+            }
+        }
+        direct?.onRunningChange = { [weak self] running in
+            Task { @MainActor in self?.capturingDirectly = running }
+        }
+        direct?.onAudio = { [weak self, speech] pcm in
+            speech.feed(pcm: pcm, uptimeNanos: DispatchTime.now().uptimeNanoseconds)
+            Task { @MainActor in self?.audioArrived() }
         }
         starter.onEvent = { [weak self] in self?.log.add($0) }
         background.onEvent = { [weak self] in self?.log.add($0) }
@@ -146,7 +179,7 @@ final class AppModel {
     private func windowLost() {
         guard capturing, UIApplication.shared.applicationState != .active else { return }
         log.add("caption window lost, notifying")
-        alerts.windowClosed()
+        alerts.windowClosed(settings.interface)
     }
 
     private func reopenWindow() {
@@ -164,7 +197,7 @@ final class AppModel {
         previous?.cancel()
         let language = settings.language
         let fast = settings.fastRecognition
-        speechState = "准备中…"
+        speechState = LocalText("准备中…", "Preparing…")
         speechTask = Task { [weak self, speech] in
             // Both runs share one engine, so the old one must be completely finished first.
             await previous?.value
@@ -173,14 +206,15 @@ final class AppModel {
                     try await speech.run(language: language, fast: fast) { state in
                         Task { @MainActor in
                             self?.speechState = state
-                            self?.log.add("speech: \(state)")
+                            self?.log.add("speech: \(state.english)")
                         }
                     } onOutput: { output in
                         Task { @MainActor in self?.recognised(output, language: language) }
                     }
                 } catch {
                     if Task.isCancelled { return }
-                    self?.speechState = error.localizedDescription
+                    self?.speechState = (error as? SpeechEngine.Failure)?.text
+                        ?? LocalText(error.localizedDescription, error.localizedDescription)
                     self?.log.add("speech stopped: \(error)")
                     // Retrying cannot help when the device itself is not supported.
                     if case SpeechEngine.Failure.unavailable = error { return }
@@ -262,7 +296,9 @@ final class AppModel {
     /// The extension tries to connect every second, so opening the port just after a broadcast starts is soon enough.
     /// The open window and the start button also count, in case iOS reports the recording late.
     private func updatePort() {
-        let needed = pipActive || screenRecorded || capturing || now - startPressed < 120
+        // The direct capture does not use the port at all.
+        let needed = !capturingDirectly
+            && (pipActive || screenRecorded || linkConnected || now - startPressed < 120)
         guard needed != portOpen else { return }
         portOpen = needed
         if needed { receiver.start() } else { receiver.stop() }

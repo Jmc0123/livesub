@@ -12,14 +12,14 @@ final class SpeechEngine: @unchecked Sendable {
         let latency: Double?
     }
 
-    enum Failure: LocalizedError {
+    enum Failure: Error {
         case unavailable, unsupportedLocale, noAudioFormat
 
-        var errorDescription: String? {
+        var text: LocalText {
             switch self {
-            case .unavailable: "这台设备不支持 Apple 的本地语音识别"
-            case .unsupportedLocale: "这台设备不支持识别这种语言"
-            case .noAudioFormat: "语音模型还没准备好"
+            case .unavailable: LocalText("这台设备不支持 Apple 的本地语音识别", "This device does not support Apple's on-device speech recognition")
+            case .unsupportedLocale: LocalText("这台设备不支持识别这种语言", "This device cannot recognise this language")
+            case .noAudioFormat: LocalText("语音模型还没准备好", "The speech model is not ready yet")
             }
         }
     }
@@ -40,7 +40,7 @@ final class SpeechEngine: @unchecked Sendable {
     func run(
         language: SpokenLanguage,
         fast: Bool,
-        onState: @escaping @Sendable (String) -> Void,
+        onState: @escaping @Sendable (LocalText) -> Void,
         onOutput: @escaping @Sendable (Output) -> Void
     ) async throws {
         guard SpeechTranscriber.isAvailable else { throw Failure.unavailable }
@@ -55,7 +55,7 @@ final class SpeechEngine: @unchecked Sendable {
             attributeOptions: [])
 
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            onState("正在下载\(language.label)语音模型…")
+            onState(LocalText("正在下载\(language.label.chinese)语音模型…", "Downloading \(language.label.english) speech model…"))
             try await request.downloadAndInstall()
         }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
@@ -72,7 +72,7 @@ final class SpeechEngine: @unchecked Sendable {
         try await analyzer.start(inputSequence: stream)
         open(continuation, format: format)
         defer { close() }
-        onState("识别已就绪")
+        onState(LocalText("识别已就绪", "Ready"))
 
         try await withTaskCancellationHandler {
             for try await result in transcriber.results {

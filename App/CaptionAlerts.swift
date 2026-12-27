@@ -15,10 +15,12 @@ final class CaptionAlerts: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
     }
 
-    func windowClosed() {
+    func windowClosed(_ ui: AppLanguage) {
         let content = UNMutableNotificationContent()
-        content.title = "字幕小窗被关掉了"
-        content.body = "可能是其他视频开了小窗。点这里重新打开字幕。"
+        content.title = ui("字幕小窗被关掉了", "The caption window was closed")
+        content.body = ui(
+            "可能是其他视频开了小窗。点这里重新打开字幕。",
+            "Another video probably opened its own small window. Tap here to bring the captions back.")
         // A fixed identifier replaces the previous alert instead of piling up.
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "window-closed", content: content, trigger: nil))
