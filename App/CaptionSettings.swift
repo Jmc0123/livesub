@@ -29,8 +29,8 @@ struct CaptionSettings: Codable, Equatable {
             case .tall: LocalText("高", "Tall")
             }
         }
-        /// Canvas size in pixels. The Picture in Picture window copies this aspect ratio.
-        var canvas: CGSize {
+        /// Canvas size in pixels for both texts.
+        var fullCanvas: CGSize {
             switch self {
             // One line per language. Wider and much lower than the others.
             case .line: CGSize(width: 1440, height: 220)
@@ -55,6 +55,15 @@ struct CaptionSettings: Codable, Equatable {
     var interface = AppLanguage.chinese
     /// Use ScreenCaptureKit (iOS 27) instead of the broadcast extension.
     var directCapture = false
+    var translationOnly = false
+
+    /// The Picture in Picture window copies this aspect ratio.
+    var canvas: CGSize {
+        let full = shape.fullCanvas
+        guard translationOnly else { return full }
+        // Leaves out one text and the space between the two, so the letters keep their size.
+        return CGSize(width: full.width, height: (full.height + shape.padding) / 2)
+    }
 
     private static let key = "captionSettings.v2"
 
@@ -83,6 +92,7 @@ extension CaptionSettings {
         highFidelity = try values.decodeIfPresent(Bool.self, forKey: .highFidelity) ?? highFidelity
         fastRecognition = try values.decodeIfPresent(Bool.self, forKey: .fastRecognition) ?? fastRecognition
         interface = try values.decodeIfPresent(AppLanguage.self, forKey: .interface) ?? interface
+        translationOnly = try values.decodeIfPresent(Bool.self, forKey: .translationOnly) ?? translationOnly
         directCapture = try values.decodeIfPresent(Bool.self, forKey: .directCapture) ?? directCapture
     }
 }

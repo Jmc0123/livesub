@@ -90,3 +90,27 @@ jobs:
           name: smoke
           path: smoke/
           retention-days: 7
+
+  window:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/window_test.sh boot
+      - name: Build for simulator
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild build -quiet \
+            -project LiveSub.xcodeproj -scheme LiveSub -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+      - name: Open the caption window
+        timeout-minutes: 8
+        run: bash scripts/window_test.sh run build/Build/Products/Debug-iphonesimulator/LiveSub.app
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window
+          path: window/
+          retention-days: 7

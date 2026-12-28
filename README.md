@@ -23,7 +23,7 @@ The interface is available in English and Chinese. The **EN / 中文** button at
 
 To finish, tap **Capturing (tap to stop)** and stop the broadcast in the dialog. Then close the caption window and swipe LiveSub away in the app switcher. Until you do that, it keeps running in the background and uses some battery.
 
-You can change the window shape, text size, recognition speed and translation quality under **Settings**, at the bottom of the same screen.
+You can change the window shape, text size, **Translation only** (about half the height, for clear speech), recognition speed and translation quality under **Settings**, at the bottom of the same screen.
 
 **New capture method** (iOS 27, off at first) uses ScreenCaptureKit instead of the screen broadcast, so there is no 3-second countdown. In a first short test on an iPad, sound arrived about 1 second after the button was tapped. Long runs have not been tested.
 

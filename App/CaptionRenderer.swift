@@ -9,7 +9,7 @@ final class CaptionRenderer {
     private var poolSize = CGSize.zero
 
     func frame(source: String, translation: String, settings: CaptionSettings) -> CMSampleBuffer? {
-        let size = settings.shape.canvas
+        let size = settings.canvas
         guard let pixels = makePixelBuffer(size) else { return nil }
 
         CVPixelBufferLockBaseAddress(pixels, [])
@@ -43,11 +43,15 @@ final class CaptionRenderer {
         UIRectFill(CGRect(origin: .zero, size: size))
 
         let padding = settings.shape.padding
-        let half = (size.height - padding * 3) / 2
+        let lines = settings.translationOnly ? 1.0 : 2.0
+        let height = (size.height - padding * (lines + 1)) / lines
         let side = settings.shape.sidePadding
-        let box = CGRect(x: side, y: padding, width: size.width - side * 2, height: half)
-        drawTail(source, in: box, fontSize: settings.fontSize, weight: .medium, color: .white)
-        drawTail(translation, in: box.offsetBy(dx: 0, dy: half + padding),
+        var box = CGRect(x: side, y: padding, width: size.width - side * 2, height: height)
+        if !settings.translationOnly {
+            drawTail(source, in: box, fontSize: settings.fontSize, weight: .medium, color: .white)
+            box.origin.y += height + padding
+        }
+        drawTail(translation, in: box,
                  fontSize: settings.fontSize, weight: .semibold, color: .systemYellow)
     }
 

@@ -13,9 +13,9 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 // Outside the Form on purpose: a scrolled-away row is removed, and PiP needs this view on screen.
                 CaptionPreview(pip: model.pip)
-                    .aspectRatio(model.settings.shape.canvas, contentMode: .fit)
+                    .aspectRatio(model.settings.canvas, contentMode: .fit)
                     // Limits the height to 260 through the width. A maxHeight would leave empty space around low shapes.
-                    .frame(maxWidth: 260 * model.settings.shape.canvas.width / model.settings.shape.canvas.height)
+                    .frame(maxWidth: 260 * model.settings.canvas.width / model.settings.canvas.height)
                 Form {
                     startSection
                     statusSection
@@ -159,6 +159,7 @@ struct ContentView: View {
                 ForEach(CaptionSettings.Shape.allCases) { Text(ui($0.label)).tag($0) }
             }
             .pickerStyle(.segmented)
+            Toggle(ui("只显示翻译", "Translation only"), isOn: $model.settings.translationOnly)
             LabeledContent(ui("字体大小", "Font size")) {
                 Slider(value: $model.settings.fontSize, in: 36...110, step: 2)
             }
@@ -168,8 +169,8 @@ struct ContentView: View {
             Text(ui("设置", "Settings"))
         } footer: {
             Text(ui(
-                "超细每种语言只显示一行，最不占画面。快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。",
-                "Thin shows one line per language and covers the least of the picture. Fast recognition shows words sooner, with a few more mistakes. High-quality translation needs Apple Intelligence and is slower."))
+                "超细每种语言只显示一行，最不占画面。只显示翻译会让小窗再矮大约一半，适合讲话清楚的视频。快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。",
+                "Thin shows one line per language and covers the least of the picture. Translation only makes the window about half as high, and suits clear speech. Fast recognition shows words sooner, with a few more mistakes. High-quality translation needs Apple Intelligence and is slower."))
         }
     }
 
