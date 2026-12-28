@@ -55,7 +55,6 @@ struct CaptionSettings: Codable, Equatable {
     var interface = AppLanguage.chinese
     /// Use ScreenCaptureKit (iOS 27) instead of the broadcast extension.
     var directCapture = false
-    var clearBackground = false
 
     private static let key = "captionSettings.v2"
 
@@ -85,6 +84,5 @@ extension CaptionSettings {
         fastRecognition = try values.decodeIfPresent(Bool.self, forKey: .fastRecognition) ?? fastRecognition
         interface = try values.decodeIfPresent(AppLanguage.self, forKey: .interface) ?? interface
         directCapture = try values.decodeIfPresent(Bool.self, forKey: .directCapture) ?? directCapture
-        clearBackground = try values.decodeIfPresent(Bool.self, forKey: .clearBackground) ?? clearBackground
     }
 }

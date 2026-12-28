@@ -39,19 +39,16 @@ final class CaptionRenderer {
     }
 
     private func draw(source: String, translation: String, size: CGSize, settings: CaptionSettings) {
-        // UIRectFill replaces the old pixels, also with a clear colour. Frames are reused, so this is needed.
-        (settings.clearBackground ? UIColor.clear : UIColor.black).setFill()
+        UIColor.black.setFill()
         UIRectFill(CGRect(origin: .zero, size: size))
 
         let padding = settings.shape.padding
         let half = (size.height - padding * 3) / 2
         let side = settings.shape.sidePadding
         let box = CGRect(x: side, y: padding, width: size.width - side * 2, height: half)
-        drawTail(source, in: box, fontSize: settings.fontSize, weight: .medium, color: .white,
-                 outlined: settings.clearBackground)
+        drawTail(source, in: box, fontSize: settings.fontSize, weight: .medium, color: .white)
         drawTail(translation, in: box.offsetBy(dx: 0, dy: half + padding),
-                 fontSize: settings.fontSize, weight: .semibold, color: .systemYellow,
-                 outlined: settings.clearBackground)
+                 fontSize: settings.fontSize, weight: .semibold, color: .systemYellow)
     }
 
     /// The largest font up to `size` whose single line fits the box. Without this, a large setting in a
@@ -67,9 +64,7 @@ final class CaptionRenderer {
         return .systemFont(ofSize: size, weight: weight)
     }
 
-    private func drawTail(
-        _ text: String, in box: CGRect, fontSize: Double, weight: UIFont.Weight, color: UIColor, outlined: Bool
-    ) {
+    private func drawTail(_ text: String, in box: CGRect, fontSize: Double, weight: UIFont.Weight, color: UIColor) {
         let font = font(size: fontSize, weight: weight, height: box.height)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
@@ -78,11 +73,6 @@ final class CaptionRenderer {
                 with: CGSize(width: box.width, height: .greatestFiniteMagnitude),
                 options: options, attributes: attributes, context: nil)
             return bounds.height <= box.height
-        }
-        if outlined {
-            // A black edge keeps the text readable on a bright picture. Drawn first, so the letters stay full size.
-            let edge = attributes.merging([.strokeColor: UIColor.black, .strokeWidth: 16]) { $1 }
-            (visible as NSString).draw(with: box, options: options, attributes: edge, context: nil)
         }
         (visible as NSString).draw(with: box, options: options, attributes: attributes, context: nil)
     }

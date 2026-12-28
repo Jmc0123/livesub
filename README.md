@@ -25,10 +25,7 @@ To finish, tap **Capturing (tap to stop)** and stop the broadcast in the dialog.
 
 You can change the window shape, text size, recognition speed and translation quality under **Settings**, at the bottom of the same screen.
 
-Two switches are trials that have not been tested on a real device yet. Both are off at first:
-
-- **New capture method** (iOS 27) uses ScreenCaptureKit instead of the screen broadcast, to avoid its 3-second countdown.
-- **Clear background** draws the captions without the black box. iOS may still show the window in black.
+**New capture method** (iOS 27, off at first) uses ScreenCaptureKit instead of the screen broadcast, so there is no 3-second countdown. In a first short test on an iPad, sound arrived about 1 second after the button was tapped. Long runs have not been tested.
 
 ### If something goes wrong
 
@@ -74,7 +71,7 @@ A personal project, tested by one person on an iPad with an A14 chip (iPadOS 27)
 Known limits:
 
 - You choose the spoken language by hand. It is not detected.
-- iOS decides where the window can rest and how large it can be.
+- iOS decides where the window can rest and how large it can be. It also puts a black backing behind it, so the captions cannot float on their own.
 - Apps with copy protection may provide no audio.
 - Fast speech and slang cause mistakes.
 - High-quality translation needs Apple Intelligence. The default fast mode does not.

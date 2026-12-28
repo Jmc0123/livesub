@@ -162,15 +162,14 @@ struct ContentView: View {
             LabeledContent(ui("字体大小", "Font size")) {
                 Slider(value: $model.settings.fontSize, in: 36...110, step: 2)
             }
-            Toggle(ui("透明背景（试用）", "Clear background (trial)"), isOn: $model.settings.clearBackground)
             Toggle(ui("快速识别", "Fast recognition"), isOn: $model.settings.fastRecognition)
             Toggle(ui("高质量翻译", "High-quality translation"), isOn: $model.settings.highFidelity)
         } header: {
             Text(ui("设置", "Settings"))
         } footer: {
             Text(ui(
-                "超细每种语言只显示一行，最不占画面。透明背景取决于 iOS，小窗可能仍然是黑底。快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。",
-                "Thin shows one line per language and covers the least of the picture. iOS decides about the clear background, so the window may stay black. Fast recognition shows words sooner, with a few more mistakes. High-quality translation needs Apple Intelligence and is slower."))
+                "超细每种语言只显示一行，最不占画面。快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。",
+                "Thin shows one line per language and covers the least of the picture. Fast recognition shows words sooner, with a few more mistakes. High-quality translation needs Apple Intelligence and is slower."))
         }
     }
 

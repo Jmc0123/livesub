@@ -60,9 +60,6 @@ final class CaptionPiP: NSObject {
     }
 
     func show(source: String, translation: String, settings: CaptionSettings) {
-        // The layer must not paint anything itself, or a clear frame would still look black.
-        view.backgroundColor = settings.clearBackground ? .clear : .black
-        view.isOpaque = !settings.clearBackground
         guard !paused, let frame = renderer.frame(
             source: source, translation: translation, settings: settings) else { return }
         let output = view.displayLayer.sampleBufferRenderer

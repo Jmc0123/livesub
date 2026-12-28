@@ -69,7 +69,6 @@ final class AppModel {
         // The smoke test cannot tap the screen, so it asks the app to press its own start button.
         let environment = ProcessInfo.processInfo.environment
         if environment["ENGLISH"] != nil { settings.interface = .english }
-        if environment["CLEAR"] != nil { settings.clearBackground = true }
         if environment["PRESS_START"] != nil {
             try? await Task.sleep(for: .seconds(1))
             startCapture()
