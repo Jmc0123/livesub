@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The language being spoken. Captions show it on top, with the other language below.
@@ -29,6 +30,9 @@ struct CaptionSettings: Codable, Equatable {
             }
         }
     }
+
+    /// Where captions go on the page that plays video inside the app.
+    enum WatchLayout: String, Codable { case onVideo, below }
 
     enum Shape: String, Codable, CaseIterable, Identifiable {
         case line, slim, standard, tall
@@ -69,6 +73,11 @@ struct CaptionSettings: Codable, Equatable {
     var customWords = ""
     var interface = AppLanguage.chinese
     var translationOnly = false
+    var watchLayout = WatchLayout.onVideo
+    /// Font size in points.
+    var watchFontSize = 26.0
+    /// Middle of the captions, as a part of the width and height, so it also fits after turning the device.
+    var watchPlace = CGPoint(x: 0.5, y: 0.86)
 
     /// The Picture in Picture window copies this aspect ratio.
     var canvas: CGSize {
@@ -107,5 +116,8 @@ extension CaptionSettings {
         customWords = try values.decodeIfPresent(String.self, forKey: .customWords) ?? customWords
         interface = try values.decodeIfPresent(AppLanguage.self, forKey: .interface) ?? interface
         translationOnly = try values.decodeIfPresent(Bool.self, forKey: .translationOnly) ?? translationOnly
+        watchLayout = try values.decodeIfPresent(WatchLayout.self, forKey: .watchLayout) ?? watchLayout
+        watchFontSize = try values.decodeIfPresent(Double.self, forKey: .watchFontSize) ?? watchFontSize
+        watchPlace = try values.decodeIfPresent(CGPoint.self, forKey: .watchPlace) ?? watchPlace
     }
 }

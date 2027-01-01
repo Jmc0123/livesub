@@ -35,11 +35,17 @@ for layout in both translation; do
   xcrun simctl terminate "$device" com.apple.Preferences
   sleep 2
 done
-# The page inside the app, checked by eye.
+# The page inside the app: a real site first, then both layouts over a still picture.
 unset SIMCTL_CHILD_TRANSLATION_ONLY
-SIMCTL_CHILD_WATCH=1 xcrun simctl launch "$device" "$bundle"
-sleep 20
-xcrun simctl io "$device" screenshot "$out/watch.png"
-cp "$log" "$out/watch-log.txt"
-grep "watch:" "$log" || echo "the page did not load (not fatal)"
+for layout in site onVideo below; do
+  SIMCTL_CHILD_WATCH=$layout xcrun simctl launch "$device" "$bundle"
+  if [ $layout = site ]; then sleep 15; else sleep 9; fi
+  xcrun simctl io "$device" screenshot "$out/watch-$layout.png"
+  cp "$log" "$out/watch-$layout-log.txt"
+  grep "watch:" "$log" || true
+  xcrun simctl terminate "$device" "$bundle"
+  if [ $layout != site ]; then
+    grep -q "video enlarged" "$out/watch-$layout-log.txt" || { echo "FAIL: the video was not enlarged"; exit 1; }
+  fi
+done
 echo "PASS"

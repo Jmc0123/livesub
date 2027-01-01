@@ -1,124 +1,227 @@
 import SwiftUI
-import WebKit
 
-/// Trial: plays the video inside LiveSub, where captions can sit anywhere and need no black box.
+/// Plays the video inside LiveSub, where captions can sit anywhere and need no black box.
+/// The look is described in docs/design-watch-page.md.
 struct WatchView: View {
-    let model: AppModel
+    @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var site = Site.twitch
-    /// Distance from the bottom, as the user dragged it.
-    @State private var offset = CGSize.zero
+    @Environment(\.verticalSizeClass) private var height
+    @State private var page: WatchPage
+    @State private var site = WatchPage.Site.twitch
+    @State private var barShown = true
     @GestureState private var drag = CGSize.zero
 
-    enum Site: String, CaseIterable, Identifiable {
-        case twitch = "Twitch", youtube = "YouTube", bilibili = "Bilibili"
+    private static let barColor = Color(red: 0.106, green: 0.145, blue: 0.169)
+    private static let yellow = Color(red: 1, green: 0.824, blue: 0.122)
 
-        var id: Self { self }
-        var url: URL {
-            switch self {
-            case .twitch: URL(string: "https://www.twitch.tv")!
-            case .youtube: URL(string: "https://www.youtube.com")!
-            case .bilibili: URL(string: "https://www.bilibili.com")!
-            }
-        }
+    init(model: AppModel) {
+        self.model = model
+        _page = State(initialValue: WatchPage(onEvent: model.log.add))
     }
 
     private var ui: AppLanguage { model.settings.interface }
+    private var below: Bool { model.settings.watchLayout == .below }
+    /// The bar may hide only when the video is enlarged, and in the layout below only on a low screen.
+    private var barFloats: Bool { page.filled && (!below || height == .compact) }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Button(ui("关闭", "Close")) { dismiss() }
-                Picker(ui("网站", "Site"), selection: $site) {
-                    ForEach(Site.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 360)
-                Spacer(minLength: 0)
-                Button(model.capturing ? ui("停止", "Stop") : ui("开始翻译", "Start captions")) {
-                    model.toggleCapture()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(8)
-            WebPage(url: site.url, onEvent: model.log.add)
-                .overlay(alignment: .bottom) { captions }
+            if !barFloats { bar }
+            // The page keeps its place in this stack in both layouts. Otherwise a switch would reload the video.
+            WatchPageView(page: page)
+                .overlay { if page.failed { failure } }
+                .overlay { if !below { floatingCaptions } }
+                .overlay(alignment: .top) { if barFloats && barShown { bar.transition(.opacity) } }
+            if below { captionStrip }
+        }
+        .background(.black)
+        .ignoresSafeArea(.container, edges: page.filled ? .all : .bottom)
+        .statusBarHidden(page.filled)
+        .persistentSystemOverlays(page.filled ? .hidden : .automatic)
+        .animation(.easeOut(duration: 0.2), value: barShown)
+        .onAppear(perform: appeared)
+        .onDisappear { page.close() }
+        .onChange(of: site) { page.open(site) }
+        // Starts again at every tap, so the bar stays while it is being used.
+        .task(id: [page.taps, page.filled ? 1 : 0]) {
+            barShown = true
+            guard page.filled else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { barShown = false }
         }
     }
 
-    private var captions: some View {
-        VStack(spacing: 4) {
-            if !model.settings.translationOnly {
-                Text(model.caption.source).foregroundStyle(.white).lineLimit(1).truncationMode(.head)
-            }
-            Text(model.caption.translation).foregroundStyle(.yellow).lineLimit(1).truncationMode(.head)
+    private func appeared() {
+        model.watchOpened()
+        #if DEBUG
+        if let layout = ProcessInfo.processInfo.environment["WATCH"].flatMap(CaptionSettings.WatchLayout.init) {
+            model.settings.watchLayout = layout
+            return page.openTestVideo()
         }
-        .font(.title2.weight(.semibold))
-        .shadow(color: .black, radius: 2)
-        .shadow(color: .black, radius: 2)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        #endif
+        page.open(site)
+    }
+
+    // MARK: - Bar
+
+    private var bar: some View {
+        VStack(spacing: 6) {
+            // Full labels where they fit, icons on a narrow screen.
+            ViewThatFits(in: .horizontal) {
+                barRow(wide: true)
+                barRow(wide: false)
+            }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Self.yellow) }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
-        .contentShape(.rect)
-        .offset(x: offset.width + drag.width, y: offset.height + drag.height)
-        .gesture(DragGesture()
-            .updating($drag) { value, state, _ in state = value.translation }
-            .onEnded { offset.width += $0.translation.width; offset.height += $0.translation.height })
-        .padding(.bottom, 24)
-    }
-}
-
-private struct WebPage: UIViewRepresentable {
-    let url: URL
-    let onEvent: (String) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.allowsInlineMediaPlayback = true
-        // Its window would hide the captions.
-        configuration.allowsPictureInPictureMediaPlayback = false
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.allowsBackForwardNavigationGestures = true
-        view.uiDelegate = context.coordinator
-        view.navigationDelegate = context.coordinator
-        context.coordinator.onEvent = onEvent
-        return view
+        .background(Self.barColor)
+        .environment(\.colorScheme, .dark)
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {
-        // Only when the site was switched, not on every caption.
-        guard context.coordinator.opened != url else { return }
-        context.coordinator.opened = url
-        view.load(URLRequest(url: url))
-    }
-
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
-        view.stopLoading()
-        view.loadHTMLString("", baseURL: nil) // stops the sound
-    }
-
-    final class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate {
-        var opened: URL?
-        var onEvent: (String) -> Void = { _ in }
-
-        /// Links that ask for a new window open in this one.
-        func webView(
-            _ view: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-            for action: WKNavigationAction, windowFeatures: WKWindowFeatures
-        ) -> WKWebView? {
-            view.load(action.request)
-            return nil
+    private var problem: String? {
+        if let code = model.directProblem {
+            return ui("没能开始抓取（错误 \(code)），请再按一次。", "Capture did not start (error \(code)). Tap the button again.")
         }
-
-        // The log gets the host only, never which video is watched.
-        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-            onEvent("watch: loaded \(view.url?.host() ?? "-")")
+        if model.translationStatus == .supported {
+            return ui("还没下载翻译语言包，请先关闭这一页，在首页下载。",
+                      "The translation language is not downloaded. Close this page and download it first.")
         }
+        return nil
+    }
 
-        func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-            onEvent("watch: page failed, code \((error as NSError).code)")
+    private func barRow(wide: Bool) -> some View {
+        HStack(spacing: wide ? 14 : 6) {
+            icon("xmark", ui("关闭", "Close")) { dismiss() }
+            icon("chevron.backward", ui("上一页", "Back")) { page.back() }
+            if wide {
+                sitePicker.pickerStyle(.segmented).frame(width: 250)
+            } else {
+                sitePicker.pickerStyle(.menu)
+            }
+            if page.loading { ProgressView() }
+            Spacer(minLength: 0)
+            if wide {
+                layoutPicker.pickerStyle(.segmented).frame(width: 190)
+            } else {
+                icon(below ? "rectangle.bottomthird.inset.filled" : "captions.bubble",
+                     ui("切换字幕位置", "Move the captions")) {
+                    model.settings.watchLayout = below ? .onVideo : .below
+                }
+            }
+            icon("textformat.size.smaller", ui("字小一点", "Smaller text")) { resize(-2) }
+            icon("textformat.size.larger", ui("字大一点", "Larger text")) { resize(2) }
+            icon(page.filled ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                 page.filled ? ui("缩小视频", "Shrink video") : ui("放大视频", "Enlarge video")) { page.toggleFill() }
+            Button {
+                model.toggleCapture()
+            } label: {
+                if wide {
+                    Text(startLabel)
+                } else {
+                    Image(systemName: model.capturing ? "stop.fill" : "captions.bubble.fill")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityLabel(startLabel)
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var startLabel: String {
+        model.capturing ? ui("停止翻译", "Stop captions") : ui("开始翻译", "Start captions")
+    }
+
+    private var sitePicker: some View {
+        Picker(ui("网站", "Site"), selection: $site) {
+            ForEach(WatchPage.Site.allCases) { Text($0.rawValue).tag($0) }
+        }
+    }
+
+    private var layoutPicker: some View {
+        Picker(ui("字幕位置", "Caption position"), selection: $model.settings.watchLayout) {
+            Text(ui("画面上", "On video")).tag(CaptionSettings.WatchLayout.onVideo)
+            Text(ui("画面下", "Below")).tag(CaptionSettings.WatchLayout.below)
+        }
+    }
+
+    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).frame(width: 36, height: 40).contentShape(.rect)
+        }
+        .foregroundStyle(.white)
+        .accessibilityLabel(label)
+    }
+
+    private func resize(_ step: Double) {
+        model.settings.watchFontSize = min(44, max(14, model.settings.watchFontSize + step))
+    }
+
+    private var failure: some View {
+        VStack(spacing: 12) {
+            Text(ui("网页打不开，请检查网络。", "The page did not open. Check the connection."))
+            Button(ui("再试一次", "Try again")) { page.retry() }.buttonStyle(.borderedProminent)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+    }
+
+    // MARK: - Captions
+
+    private func lines(_ alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            if !model.settings.translationOnly {
+                Text(model.caption.source).foregroundStyle(.white)
+            }
+            Text(model.caption.translation).foregroundStyle(Self.yellow)
+        }
+        .font(.system(size: model.settings.watchFontSize, weight: .semibold))
+        // The newest words are at the end, so a long line loses its start.
+        .lineLimit(1)
+        .truncationMode(.head)
+    }
+
+    private var floatingCaptions: some View {
+        GeometryReader { area in
+            let place = self.place(in: area.size)
+            lines(.center)
+                // Several tight shadows make an outline that stays readable on a bright picture.
+                .shadow(color: .black, radius: 1)
+                .shadow(color: .black, radius: 1)
+                .shadow(color: .black, radius: 3)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .contentShape(.rect)
+                .frame(maxWidth: 2 * min(place.x, area.size.width - place.x))
+                .position(place)
+                .gesture(DragGesture()
+                    .updating($drag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        let end = self.place(in: area.size, moved: value.translation)
+                        model.settings.watchPlace = CGPoint(x: end.x / area.size.width, y: end.y / area.size.height)
+                    })
+        }
+    }
+
+    /// The middle of the captions. Kept far enough from the edges that they cannot get lost.
+    private func place(in size: CGSize, moved: CGSize? = nil) -> CGPoint {
+        let moved = moved ?? drag
+        let saved = model.settings.watchPlace
+        let margin = min(size.height / 2, model.settings.watchFontSize * 1.6 + 10)
+        return CGPoint(
+            x: min(size.width * 0.75, max(size.width * 0.25, saved.x * size.width + moved.width)),
+            y: min(size.height - margin, max(margin, saved.y * size.height + moved.height)))
+    }
+
+    private var captionStrip: some View {
+        lines(.leading)
+            .padding(.horizontal, 24)
+            .padding(.top, 10)
+            // Leaves room for the line at the bottom that leads to the home screen.
+            .padding(.bottom, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.black)
     }
 }

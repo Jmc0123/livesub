@@ -24,6 +24,12 @@ Watching English streams on Twitch, such as xQC, called for live captions with E
 | Days left | Shows how long the free signature still works |
 | Notice when the window closes | If another app takes over Picture in Picture, a notification brings the window back |
 
+## Watching inside LiveSub
+
+The floating window can only rest where iOS allows, and it is always black. A page inside the app has neither limit, so it opens Twitch, YouTube and Bilibili with two caption layouts: on the video without a box, or in a strip below it. The look is described in the [design brief](design-watch-page.md).
+
+The hard part is full screen. A site's own full screen button opens the video above everything in the app, captions included. A [small script](../App/FillPage.js) replaces that function, so the video fills the page instead and the captions stay on top.
+
 ## Technology
 
 | Part | Technology | Reason |
@@ -71,4 +77,4 @@ Watching English streams on Twitch, such as xQC, called for live captions with E
 
 - Whether the word list and slang handling make real streams more accurate. This has not been measured.
 - The local connection has no authentication yet. Only the older capture method uses it. See the [security and privacy review](security-review.md).
-- The window can only rest where iOS allows. The next experiment is watching inside LiveSub, where captions could go anywhere.
+- Whether sound from the page inside LiveSub is captured on a real device, and whether logging in to each site works there. Neither has been tested yet.

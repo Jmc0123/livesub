@@ -101,6 +101,9 @@ final class AppModel {
         }
     }
 
+    /// That page shows the captions itself, so the floating window would only repeat them.
+    func watchOpened() { pip.close() }
+
     /// For the page inside the app, which shows the captions itself.
     func toggleCapture() {
         if capturing { stop() } else { Task { await start(openWindow: false) } }

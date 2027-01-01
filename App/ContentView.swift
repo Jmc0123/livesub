@@ -79,7 +79,7 @@ struct ContentView: View {
                 captureHelp.font(.footnote).foregroundStyle(.secondary)
             }
             Text(ui("3. 打开 Twitch、YouTube 或其他视频", "3. Play your video in Twitch, YouTube or another app")).font(.headline)
-            Button(ui("或者在 LiveSub 里面看（测试中）", "Or watch inside LiveSub (trial)"), systemImage: "play.rectangle") {
+            Button(ui("或者在 LiveSub 里面看", "Or watch inside LiveSub"), systemImage: "play.rectangle") {
                 watching = true
             }
         } header: {
