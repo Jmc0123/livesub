@@ -78,6 +78,8 @@ final class AppModel {
         #if DEBUG
         // The smoke test cannot tap the screen, so it asks the app to press its own start button.
         let environment = ProcessInfo.processInfo.environment
+        // Simulators lack the iOS 27 capture. The pictures in the guide should show it.
+        if environment["GUIDE"] != nil { canCaptureDirectly = true }
         if environment["ENGLISH"] != nil { settings.interface = .english }
         if environment["TRANSLATION_ONLY"] != nil { settings.translationOnly = true }
         if let kind = environment["RECOGNITION"].flatMap(CaptionSettings.Recognition.init) { settings.recognition = kind }

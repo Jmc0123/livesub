@@ -56,6 +56,10 @@ struct WatchView: View {
         #if DEBUG
         if let layout = ProcessInfo.processInfo.environment["WATCH"].flatMap(CaptionSettings.WatchLayout.init) {
             model.settings.watchLayout = layout
+            model.settings.translationOnly = false
+            // The way a tablet is usually held for a video.
+            (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
+                .requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
             return page.openTestVideo()
         }
         #endif
@@ -66,10 +70,11 @@ struct WatchView: View {
 
     private var bar: some View {
         VStack(spacing: 6) {
-            // Full labels where they fit, icons on a narrow screen.
+            // As many words as fit: a large screen, a tablet held upright, a phone.
             ViewThatFits(in: .horizontal) {
-                barRow(wide: true)
-                barRow(wide: false)
+                barRow(sitesOpen: true, layoutOpen: true)
+                barRow(sitesOpen: false, layoutOpen: true)
+                barRow(sitesOpen: false, layoutOpen: false)
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Self.yellow) }
         }
@@ -91,21 +96,21 @@ struct WatchView: View {
         return nil
     }
 
-    private func barRow(wide: Bool) -> some View {
-        HStack(spacing: wide ? 14 : 6) {
+    private func barRow(sitesOpen: Bool, layoutOpen: Bool) -> some View {
+        HStack(spacing: layoutOpen ? 14 : 4) {
             icon("xmark", ui("关闭", "Close")) { dismiss() }
             icon("chevron.backward", ui("上一页", "Back")) { page.back() }
-            if wide {
+            if sitesOpen {
                 sitePicker.pickerStyle(.segmented).frame(width: 250)
             } else {
-                sitePicker.pickerStyle(.menu)
+                sitePicker.pickerStyle(.menu).tint(.white)
             }
             if page.loading { ProgressView() }
             Spacer(minLength: 0)
-            if wide {
+            if layoutOpen {
                 layoutPicker.pickerStyle(.segmented).frame(width: 190)
             } else {
-                icon(below ? "rectangle.bottomthird.inset.filled" : "captions.bubble",
+                icon(below ? "rectangle.bottomthird.inset.filled" : "rectangle.inset.filled",
                      ui("切换字幕位置", "Move the captions")) {
                     model.settings.watchLayout = below ? .onVideo : .below
                 }
@@ -117,11 +122,7 @@ struct WatchView: View {
             Button {
                 model.toggleCapture()
             } label: {
-                if wide {
-                    Text(startLabel)
-                } else {
-                    Image(systemName: model.capturing ? "stop.fill" : "captions.bubble.fill")
-                }
+                Text(layoutOpen ? startLabel : model.capturing ? ui("停止", "Stop") : ui("翻译", "Start")).lineLimit(1)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityLabel(startLabel)

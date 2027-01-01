@@ -37,10 +37,12 @@ for layout in both translation; do
 done
 # The page inside the app: a real site first, then both layouts over a still picture.
 unset SIMCTL_CHILD_TRANSLATION_ONLY
+# The bar hides 4 seconds after the video was enlarged, so the first picture of a layout has it and the second has not.
 for layout in site onVideo below; do
   SIMCTL_CHILD_WATCH=$layout xcrun simctl launch "$device" "$bundle"
-  if [ $layout = site ]; then sleep 15; else sleep 9; fi
+  if [ $layout = site ]; then sleep 15; else sleep 5; fi
   xcrun simctl io "$device" screenshot "$out/watch-$layout.png"
+  if [ $layout != site ]; then sleep 8; xcrun simctl io "$device" screenshot "$out/watch-$layout-later.png"; fi
   cp "$log" "$out/watch-$layout-log.txt"
   grep "watch:" "$log" || true
   xcrun simctl terminate "$device" "$bundle"

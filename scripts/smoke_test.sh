@@ -35,7 +35,8 @@ xcrun simctl install "$device" "$app"
 pid=$(SIMCTL_CHILD_PRESS_START=1 SIMCTL_CHILD_RECOGNITION=vocabulary xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)" | awk '{print $2}')
 log="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/livesub-log.txt"
 # Always keep the app's own log, even when a later step fails.
-trap 'cp "$log" "$out/app-log.txt" && cat "$log"' EXIT
+keep_log() { [ -f "$out/app-log.txt" ] || { cp "$log" "$out/app-log.txt" && cat "$log"; }; }
+trap keep_log EXIT
 
 step "launched, pid $pid"
 for _ in $(seq 30); do grep -q "listener ready" "$log" 2>/dev/null && break; sleep 1; done
@@ -52,11 +53,23 @@ kill -0 "$pid" || { echo "FAIL: the app is no longer running"; exit 1; }
 grep -q "extension connected" "$log" || { echo "FAIL: no audio connection"; exit 1; }
 grep -Eq "alive .* audio [1-9]" "$log" || { echo "FAIL: audio was not received"; exit 1; }
 grep -q "start button: pressed" "$log" || { echo "FAIL: the start button did nothing"; exit 1; }
+# The next launch starts a new log.
+keep_log
 # Second launch: the English interface, to be checked by eye.
 xcrun simctl terminate "$device" "$bundle"
 SIMCTL_CHILD_ENGLISH=1 xcrun simctl launch "$device" "$bundle"
 sleep 4
 xcrun simctl io "$device" screenshot "$out/english.png" || step "screenshot failed (not fatal)"
+# Pictures for the guide. Installing again closes the permission dialog.
+xcrun simctl uninstall "$device" "$bundle"
+xcrun simctl install "$device" "$app"
+SIMCTL_CHILD_GUIDE=1 xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)"
+sleep 4
+xcrun simctl io "$device" screenshot "$out/guide-zh.png" || step "screenshot failed (not fatal)"
+xcrun simctl terminate "$device" "$bundle"
+SIMCTL_CHILD_GUIDE=1 SIMCTL_CHILD_ENGLISH=1 xcrun simctl launch "$device" "$bundle"
+sleep 4
+xcrun simctl io "$device" screenshot "$out/guide-en.png" || step "screenshot failed (not fatal)"
 # Leaving the app shows the home screen, where the app icon can be checked by eye.
 xcrun simctl terminate "$device" "$bundle"
 sleep 2

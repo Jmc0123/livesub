@@ -78,10 +78,13 @@ final class WatchPage: NSObject {
     #if DEBUG
     /// A still picture in place of a live video, so a test shows the same thing every time.
     func openTestVideo() {
+        let picture = "%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'%3E"
+            + "%3Crect width='1600' height='900' fill='%2387b5d6'/%3E%3Crect y='450' width='800' height='450' fill='%23fff4d6'/%3E"
+            + "%3Crect x='800' y='450' width='800' height='450' fill='%23334a3a'/%3E%3C/svg%3E"
         view.loadHTMLString("""
             <meta name="viewport" content="width=device-width"><body style="margin:0;background:#fff">
-            <p>A page with a video</p><div style="transform:scale(1)"><video style="width:600px;height:338px;
-            background:linear-gradient(#2b5876,#f3cf9a 60%,#eee)"></video></div>
+            <p>A page with a video</p><div style="transform:scale(1)"><video style="width:600px;height:338px"
+            poster="data:image/svg+xml,\(picture)"></video></div>
             """, baseURL: nil)
         Task {
             try? await Task.sleep(for: .seconds(3))
