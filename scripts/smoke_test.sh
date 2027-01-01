@@ -31,6 +31,18 @@ step "waiting for simulator"
 xcrun simctl bootstatus "$device" | tail -n 3
 step "installing"
 xcrun simctl install "$device" "$app"
+# Pictures for the guide come first, before the permission dialog opens.
+SIMCTL_CHILD_GUIDE=1 xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)"
+sleep 4
+xcrun simctl io "$device" screenshot "$out/guide-zh.png" || step "screenshot failed (not fatal)"
+xcrun simctl terminate "$device" "$bundle"
+SIMCTL_CHILD_GUIDE=1 SIMCTL_CHILD_ENGLISH=1 xcrun simctl launch "$device" "$bundle"
+sleep 4
+xcrun simctl io "$device" screenshot "$out/guide-en.png" || step "screenshot failed (not fatal)"
+xcrun simctl terminate "$device" "$bundle"
+# Installing again brings back the first settings.
+xcrun simctl uninstall "$device" "$bundle"
+xcrun simctl install "$device" "$app"
 # As on a Chinese device, so the first screenshots show the Chinese interface.
 pid=$(SIMCTL_CHILD_PRESS_START=1 SIMCTL_CHILD_RECOGNITION=vocabulary xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)" | awk '{print $2}')
 log="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/livesub-log.txt"
@@ -60,16 +72,6 @@ xcrun simctl terminate "$device" "$bundle"
 SIMCTL_CHILD_ENGLISH=1 xcrun simctl launch "$device" "$bundle"
 sleep 4
 xcrun simctl io "$device" screenshot "$out/english.png" || step "screenshot failed (not fatal)"
-# Pictures for the guide. Installing again closes the permission dialog.
-xcrun simctl uninstall "$device" "$bundle"
-xcrun simctl install "$device" "$app"
-SIMCTL_CHILD_GUIDE=1 xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)"
-sleep 4
-xcrun simctl io "$device" screenshot "$out/guide-zh.png" || step "screenshot failed (not fatal)"
-xcrun simctl terminate "$device" "$bundle"
-SIMCTL_CHILD_GUIDE=1 SIMCTL_CHILD_ENGLISH=1 xcrun simctl launch "$device" "$bundle"
-sleep 4
-xcrun simctl io "$device" screenshot "$out/guide-en.png" || step "screenshot failed (not fatal)"
 # Leaving the app shows the home screen, where the app icon can be checked by eye.
 xcrun simctl terminate "$device" "$bundle"
 sleep 2

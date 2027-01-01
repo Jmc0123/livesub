@@ -57,9 +57,6 @@ struct WatchView: View {
         if let layout = ProcessInfo.processInfo.environment["WATCH"].flatMap(CaptionSettings.WatchLayout.init) {
             model.settings.watchLayout = layout
             model.settings.translationOnly = false
-            // The way a tablet is usually held for a video.
-            (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
-                .requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
             return page.openTestVideo()
         }
         #endif
