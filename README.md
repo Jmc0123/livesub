@@ -1,4 +1,4 @@
-![LiveSub: captions floating over a video, with the original on top and the translation below](docs/images/hero.png)
+![LiveSub: the caption window floating over another app, with the original on top and the translation below](docs/images/hero.png)
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -8,7 +8,7 @@ LiveSub shows live bilingual captions for the audio playing on an iPad or iPhone
 - **Works across apps.** It listens to the system audio, so the video app needs no support for captions.
 - **Installs from Windows.** GitHub builds the app, so no Mac is needed.
 
-<sub>The picture above is an illustration. The caption window has the app's colours and shape, but is drawn a little larger than iOS allows. The pictures below are real screenshots, with account details removed.</sub>
+<sub>The pictures of LiveSub are screenshots of the app running in Apple's simulator, with labels added. The one above shows its caption window over the Settings app, before any speech arrives. Account details were removed from the Sideloadly picture.</sub>
 
 ## Use it
 
@@ -27,6 +27,8 @@ To finish, tap **Captions on (tap to stop)** and swipe LiveSub away in the app s
 You can change the window shape, text size, **Translation only** (about half the height, for clear speech), and how speech is recognised under **Settings**, at the bottom of the same screen.
 
 **Or watch inside LiveSub** opens Twitch, YouTube or Bilibili in the app itself. There the captions can float on the video without a box and be dragged anywhere, or sit in a strip below it. Captions on this page work on an iPad. Logins there are separate from Safari, and **Clear website logins** in the settings removes them.
+
+![The bar at the top of the viewing page, with a label for each button](docs/images/watch-en.png)
 
 **Recognition** has three choices. **Fast** shows words soonest. **Accurate** is a little slower. **Word list** knows streamer and game terms and accepts your own words, for English only. Which one is most accurate on real streams has not been measured yet.
 
