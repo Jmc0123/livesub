@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// Plays the video inside LiveSub, where captions can sit anywhere and need no black box.
 /// The look is described in docs/design-watch-page.md.
@@ -7,12 +8,11 @@ struct WatchView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
     @State private var page: WatchPage
-    @State private var site = WatchPage.Site.twitch
     @State private var barShown = true
-    @GestureState private var drag = CGSize.zero
+    @State private var downloadRequest: TranslationSession.Configuration?
 
     private static let barColor = Color(red: 0.106, green: 0.145, blue: 0.169)
-    private static let yellow = Color(red: 1, green: 0.824, blue: 0.122)
+    fileprivate static let yellow = Color(red: 1, green: 0.824, blue: 0.122)
 
     init(model: AppModel) {
         self.model = model
@@ -30,7 +30,7 @@ struct WatchView: View {
             // The page keeps its place in this stack in both layouts. Otherwise a switch would reload the video.
             WatchPageView(page: page)
                 .overlay { if page.failed { failure } }
-                .overlay { if !below { floatingCaptions } }
+                .overlay { if !below { FloatingCaptions(model: model) } }
                 .overlay(alignment: .top) { if barFloats && barShown { bar.transition(.opacity) } }
             if below { captionStrip }
         }
@@ -40,8 +40,15 @@ struct WatchView: View {
         .persistentSystemOverlays(page.filled ? .hidden : .automatic)
         .animation(.easeOut(duration: 0.2), value: barShown)
         .onAppear(perform: appeared)
-        .onDisappear { page.close() }
-        .onChange(of: site) { page.open(site) }
+        .onDisappear {
+            page.close()
+            model.watchClosed()
+        }
+        .translationTask(downloadRequest) { session in
+            do { try await session.prepareTranslation() } catch { model.log.add("translation download failed: \(error)") }
+            await model.refreshTranslationStatus()
+            downloadRequest = nil // so the button can ask again after a cancelled download
+        }
         // Starts again at every tap, so the bar stays while it is being used.
         .task(id: [page.taps, page.filled ? 1 : 0]) {
             barShown = true
@@ -63,7 +70,7 @@ struct WatchView: View {
             return page.openTestPage(url)
         }
         #endif
-        page.open(site)
+        page.open(.twitch)
     }
 
     // MARK: - Bar
@@ -73,7 +80,7 @@ struct WatchView: View {
             // As many words as fit: a large screen, a tablet held upright, a phone.
             ViewThatFits(in: .horizontal) {
                 barRow(sitesOpen: true, layoutOpen: true)
-                barRow(sitesOpen: false, layoutOpen: true)
+                barRow(sitesOpen: true, layoutOpen: false)
                 barRow(sitesOpen: false, layoutOpen: false)
             }
             if !page.filled && !page.host.isEmpty {
@@ -87,7 +94,21 @@ struct WatchView: View {
                         ? ui("安全连接，网站 \(page.host)", "Secure connection to \(page.host)")
                         : ui("连接不安全，网站 \(page.host)", "Connection to \(page.host) is not secure"))
             }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(Self.yellow) }
+            if let code = model.directProblem {
+                Text(ui("没能开始抓取（错误 \(code)），请再按一次。", "Capture did not start (error \(code)). Tap the button again."))
+                    .font(.footnote)
+                    .foregroundStyle(Self.yellow)
+            } else if model.translationStatus == .supported {
+                Button(ui("还没下载这个方向的翻译语言包，点这里下载", "The translation language is not downloaded. Tap to download")) {
+                    let language = model.settings.language
+                    downloadRequest = .init(
+                        source: language.translationLanguage, target: language.other.translationLanguage,
+                        preferredStrategy: TranslationEngine.strategy(highFidelity: model.settings.highFidelity))
+                }
+                .font(.footnote)
+                .tint(Self.yellow)
+                .disabled(downloadRequest != nil)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
@@ -96,28 +117,14 @@ struct WatchView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private var problem: String? {
-        if let code = model.directProblem {
-            return ui("没能开始抓取（错误 \(code)），请再按一次。", "Capture did not start (error \(code)). Tap the button again.")
-        }
-        if model.translationStatus == .supported {
-            return ui("还没下载翻译语言包，请先关闭这一页，在首页下载。",
-                      "The translation language is not downloaded. Close this page and download it first.")
-        }
-        return nil
-    }
-
     private func barRow(sitesOpen: Bool, layoutOpen: Bool) -> some View {
         HStack(spacing: layoutOpen ? 14 : 4) {
             icon("xmark", ui("关闭", "Close")) { dismiss() }
             icon("chevron.backward", ui("上一页", "Back")) { page.back() }
-            if sitesOpen {
-                sitePicker.pickerStyle(.segmented).frame(width: 250)
-            } else {
-                sitePicker.pickerStyle(.menu).tint(.white)
-            }
+            if sitesOpen { siteButtons } else { siteMenu }
             if page.loading { ProgressView() }
             Spacer(minLength: 0)
+            languageMenu
             if layoutOpen {
                 layoutPicker.pickerStyle(.segmented).frame(width: 190)
             } else {
@@ -145,10 +152,59 @@ struct WatchView: View {
         model.capturing ? ui("停止翻译", "Stop captions") : ui("开始翻译", "Start captions")
     }
 
-    private var sitePicker: some View {
-        Picker(ui("网站", "Site"), selection: $site) {
-            ForEach(WatchPage.Site.allCases) { Text($0.rawValue).tag($0) }
+    /// Buttons instead of a picker: a picker ignores a tap on the chosen site, so it could not lead back to its first page.
+    private var siteButtons: some View {
+        HStack(spacing: 2) {
+            ForEach(WatchPage.Site.allCases) { site in
+                let chosen = page.openSite == site
+                Button { page.open(site) } label: {
+                    Text(site.rawValue)
+                        .font(.footnote.weight(chosen ? .semibold : .regular))
+                        .frame(width: 78, height: 36)
+                        .background(chosen ? Color.white.opacity(0.28) : .clear, in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
         }
+        .padding(2)
+        .background(.white.opacity(0.12), in: .capsule)
+    }
+
+    private var siteMenu: some View {
+        Menu {
+            ForEach(WatchPage.Site.allCases) { site in Button(site.rawValue) { page.open(site) } }
+        } label: {
+            menuLabel(page.openSite?.rawValue ?? ui("网站", "Site"))
+        }
+        .tint(.white)
+    }
+
+    private var languageMenu: some View {
+        Menu {
+            Picker(ui("视频语言", "Spoken language"), selection: $model.settings.language) {
+                ForEach(SpokenLanguage.allCases) { Text(ui($0.label) + " → " + ui($0.other.label)).tag($0) }
+            }
+        } label: {
+            menuLabel(model.settings.language == .english ? ui("英→中", "EN→ZH") : ui("中→英", "ZH→EN"))
+        }
+        .tint(.white)
+        .accessibilityLabel(ui("视频语言，现在是\(model.settings.language.label.chinese)",
+                               "Spoken language, now \(model.settings.language.label.english)"))
+    }
+
+    private func menuLabel(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Text(text).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+        }
+        .font(.footnote)
+        .fixedSize()
+        .frame(height: 40)
+        .padding(.horizontal, 6)
+        .contentShape(.rect)
     }
 
     private var layoutPicker: some View {
@@ -180,25 +236,45 @@ struct WatchView: View {
         .background(.black)
     }
 
-    // MARK: - Captions
+    private var captionStrip: some View {
+        CaptionLines(model: model, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.top, 10)
+            // Leaves room for the line at the bottom that leads to the home screen.
+            .padding(.bottom, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.black)
+    }
+}
 
-    private func lines(_ alignment: HorizontalAlignment) -> some View {
+// The captions are views of their own, so a new word or a drag does not lay out the buttons and the page again.
+
+private struct CaptionLines: View {
+    let model: AppModel
+    let alignment: HorizontalAlignment
+
+    var body: some View {
         VStack(alignment: alignment, spacing: 2) {
             if !model.settings.translationOnly {
                 Text(model.caption.source).foregroundStyle(.white)
             }
-            Text(model.caption.translation).foregroundStyle(Self.yellow)
+            Text(model.caption.translation).foregroundStyle(WatchView.yellow)
         }
         .font(.system(size: model.settings.watchFontSize, weight: .semibold))
         // The newest words are at the end, so a long line loses its start.
         .lineLimit(1)
         .truncationMode(.head)
     }
+}
 
-    private var floatingCaptions: some View {
+private struct FloatingCaptions: View {
+    let model: AppModel
+    @GestureState private var drag = CGSize.zero
+
+    var body: some View {
         GeometryReader { area in
             let place = self.place(in: area.size)
-            lines(.center)
+            CaptionLines(model: model, alignment: .center)
                 // Several tight shadows make an outline that stays readable on a bright picture.
                 .shadow(color: .black, radius: 1)
                 .shadow(color: .black, radius: 1)
@@ -225,15 +301,5 @@ struct WatchView: View {
         return CGPoint(
             x: min(size.width * 0.75, max(size.width * 0.25, saved.x * size.width + moved.width)),
             y: min(size.height - margin, max(margin, saved.y * size.height + moved.height)))
-    }
-
-    private var captionStrip: some View {
-        lines(.leading)
-            .padding(.horizontal, 24)
-            .padding(.top, 10)
-            // Leaves room for the line at the bottom that leads to the home screen.
-            .padding(.bottom, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.black)
     }
 }

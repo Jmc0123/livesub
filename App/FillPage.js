@@ -5,20 +5,23 @@
   let filled = null;
   let parents = [];
   let path = [];
+  let place = [0, 0];
+  let ours = false; // Enlarged with the button of the app, not with the one of the site.
 
+  // An attribute, because sites rewrite the classes of their elements while the video plays.
   const style = document.createElement("style");
   style.textContent = `
-    .livesub-fill { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+    [data-livesub="fill"] { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
       max-width: none !important; max-height: none !important; margin: 0 !important; z-index: 2147483647 !important;
       background: #000 !important; }
-    video.livesub-fill, .livesub-fill video { width: 100% !important; height: 100% !important; left: 0 !important;
+    video[data-livesub="fill"], [data-livesub="fill"] video { width: 100% !important; height: 100% !important; left: 0 !important;
       top: 0 !important; object-fit: contain !important; }
-    .livesub-path { width: 100% !important; height: 100% !important; max-height: none !important; padding: 0 !important;
+    [data-livesub="path"] { width: 100% !important; height: 100% !important; max-height: none !important; padding: 0 !important;
       aspect-ratio: auto !important; }
-    .livesub-parent { transform: none !important; filter: none !important; backdrop-filter: none !important;
+    [data-livesub="parent"] { transform: none !important; filter: none !important; backdrop-filter: none !important;
       perspective: none !important; contain: none !important; container-type: normal !important;
       will-change: auto !important; z-index: 2147483647 !important; overflow: visible !important; }
-    html.livesub-parent { overflow: hidden !important; }`;
+    html[data-livesub] { overflow: hidden !important; }`;
 
   const report = () => {
     window.webkit?.messageHandlers?.fill?.postMessage(filled !== null);
@@ -28,31 +31,39 @@
 
   const leave = () => {
     if (!filled) return;
-    filled.classList.remove("livesub-fill");
-    for (const parent of parents) parent.classList.remove("livesub-parent");
-    for (const element of path) element.classList.remove("livesub-path");
+    filled.removeAttribute("data-livesub");
+    for (const parent of parents) parent.removeAttribute("data-livesub");
+    for (const element of path) element.removeAttribute("data-livesub");
     filled = null;
+    ours = false;
     parents = [];
     path = [];
     report();
+    // The page was shorter meanwhile, which moved it. The site needs a moment to lay itself out again.
+    const [x, y] = place;
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!filled) window.scrollTo(x, y); }));
   };
 
   const fill = (element, alone = false) => {
     if (element === filled) return;
     leave();
-    (document.head || document.documentElement).append(style);
+    place = [window.scrollX, window.scrollY];
     filled = element;
-    element.classList.add("livesub-fill");
+    // YouTube enlarges the whole page and arranges it by itself. It already has the size it needs,
+    // and the styles below would squeeze the video to nothing.
+    if (element === document.documentElement || element === document.body) return report();
+    (document.head || document.documentElement).append(style);
+    element.dataset.livesub = "fill";
     // A transform on any parent would make "fixed" relative to that parent instead of the page.
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      parent.classList.add("livesub-parent");
+      parent.dataset.livesub = "parent";
       parents.push(parent);
     }
     // Boxes around the video keep its old shape, so they have to grow with it. Not when chat is shown beside it.
     const video = largestVideo();
     if (alone && video && video !== element && element.contains(video)) {
       for (let box = video.parentElement; box && box !== element; box = box.parentElement) {
-        box.classList.add("livesub-path");
+        box.dataset.livesub = "path";
         path.push(box);
       }
     }
@@ -74,10 +85,16 @@
   window.liveSubFill = () => {
     if (filled) return leave();
     const found = player();
-    if (found) fill(found, true);
+    if (!found) return;
+    fill(found, true);
+    ours = true;
   };
 
-  const enter = function () { fill(this); return Promise.resolve(); };
+  const enter = function () {
+    // The site may not know that its video is enlarged already. Its button then has to make it smaller.
+    if (filled && ours) leave(); else fill(this);
+    return Promise.resolve();
+  };
   const exit = () => { leave(); return Promise.resolve(); };
   for (const name of ["requestFullscreen", "webkitRequestFullscreen", "webkitRequestFullScreen"]) Element.prototype[name] = enter;
   for (const name of ["webkitEnterFullscreen", "webkitEnterFullScreen"]) {

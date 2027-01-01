@@ -53,6 +53,7 @@ final class AppModel {
     @ObservationIgnored private var portOpen = false
     @ObservationIgnored private var startPressed = -Double.infinity
     @ObservationIgnored private var starting = false
+    @ObservationIgnored private var watching = false
     @ObservationIgnored private var lastAudio = 0.0
     @ObservationIgnored private var lastCaption = 0.0
     @ObservationIgnored private var counts = (audio: 0, results: 0, translations: 0)
@@ -104,7 +105,15 @@ final class AppModel {
     }
 
     /// That page shows the captions itself, so the floating window would only repeat them.
-    func watchOpened() { pip.close() }
+    func watchOpened() {
+        watching = true
+        pip.close()
+    }
+
+    func watchClosed() {
+        watching = false
+        render()
+    }
 
     /// For the page inside the app, which shows the captions itself.
     func toggleCapture() {
@@ -309,6 +318,8 @@ final class AppModel {
 
     private func show(source: String, translation: String) {
         if caption != (source, translation) { caption = (source, translation) }
+        // Nobody sees the window then, and drawing it takes time away from the video.
+        if watching && !pipActive { return }
         pip.show(source: source, translation: translation, settings: settings)
     }
 

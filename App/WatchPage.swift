@@ -8,6 +8,14 @@ final class WatchPage: NSObject {
         case twitch = "Twitch", youtube = "YouTube", bilibili = "Bilibili"
 
         var id: Self { self }
+        private var domain: String { rawValue.lowercased() + (self == .twitch ? ".tv" : ".com") }
+
+        init?(host: String) {
+            guard let site = Self.allCases.first(where: { host == $0.domain || host.hasSuffix("." + $0.domain) })
+            else { return nil }
+            self = site
+        }
+
         var url: URL {
             switch self {
             case .twitch: URL(string: "https://www.twitch.tv")!
@@ -24,6 +32,8 @@ final class WatchPage: NSObject {
     /// The site that is really open, so a fake login page can be noticed.
     private(set) var host = ""
     private(set) var secure = false
+    /// Follows the page that is really open. Nothing on a login page of another company.
+    var openSite: Site? { Site(host: host) }
     /// Counts taps on the page, which bring the hidden buttons back.
     private(set) var taps = 0
 
@@ -51,8 +61,9 @@ final class WatchPage: NSObject {
         view.allowsBackForwardNavigationGestures = true
         view.uiDelegate = self
         view.navigationDelegate = self
-        view.isOpaque = false
+        // Left opaque: drawing a transparent page over the black behind it makes scrolling heavier.
         view.backgroundColor = .black
+        view.underPageBackgroundColor = .black
         view.scrollView.contentInsetAdjustmentBehavior = .never
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.cancelsTouchesInView = false
@@ -102,6 +113,14 @@ final class WatchPage: NSObject {
             try? await Task.sleep(for: .seconds(12))
             let agent = try? await view.evaluateJavaScript("navigator.userAgent") as? String
             onEvent("watch: test page \(view.url?.absoluteString ?? "-") as \(agent ?? "-")")
+            // Full screen of the whole page, as YouTube asks for it, and back.
+            let size = "(() => { const v = document.querySelector('video'); return v ? v.clientWidth + 'x' + v.clientHeight : 'none' })()"
+            for action in ["document.documentElement.requestFullscreen()", "document.exitFullscreen()"] {
+                _ = try? await view.evaluateJavaScript(action + "; 0")
+                try? await Task.sleep(for: .seconds(4))
+                let video = try? await view.evaluateJavaScript(size) as? String
+                onEvent("watch: \(action) page \(Int(view.bounds.width))x\(Int(view.bounds.height)) video \(video ?? "-")")
+            }
         }
     }
 
@@ -124,8 +143,16 @@ final class WatchPage: NSObject {
 
     @objc private func tapped() { taps += 1 }
 
-    fileprivate func fillChanged(_ value: Bool) {
+    private func setFilled(_ value: Bool) {
         filled = value
+        // A page that is zoomed in or moved would show only a part of the video, with no way back.
+        if value { view.scrollView.setZoomScale(view.scrollView.minimumZoomScale, animated: false) }
+        view.scrollView.isScrollEnabled = !value
+        view.scrollView.pinchGestureRecognizer?.isEnabled = !value
+    }
+
+    fileprivate func fillChanged(_ value: Bool) {
+        setFilled(value)
         onEvent("watch: video \(value ? "enlarged" : "back in the page")")
     }
 
@@ -170,7 +197,7 @@ extension WatchPage: WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDele
     }
 
     func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
-        filled = false
+        setFilled(false)
         host = view.url?.host() ?? ""
         secure = view.url?.scheme == "https"
     }
@@ -191,15 +218,16 @@ extension WatchPage: WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDele
 
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
         onEvent("watch: page process ended, reloading")
-        filled = false
+        setFilled(false)
         view.reload()
     }
 
     private func ended(_ error: any Error) {
         let code = (error as NSError).code
         // A newer page replaced this one (-999), or the link was for the site's own app (102).
-        guard code != NSURLErrorCancelled, code != 102 else { return }
+        guard code != NSURLErrorCancelled else { return }
         loading = false
+        guard code != 102 else { return }
         failed = true
         onEvent("watch: page failed, code \(code)")
     }

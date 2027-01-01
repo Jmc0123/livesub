@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["**.md", "docs/**", "chrome/**"]
   workflow_dispatch:
 
 permissions:
@@ -94,6 +94,10 @@ jobs:
   window:
     runs-on: xcode-27
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [layouts, sites]
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/window_test.sh boot
@@ -107,10 +111,10 @@ jobs:
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
       - name: Open the caption window
         timeout-minutes: 8
-        run: bash scripts/window_test.sh run build/Build/Products/Debug-iphonesimulator/LiveSub.app
+        run: bash scripts/window_test.sh ${{ matrix.part }} build/Build/Products/Debug-iphonesimulator/LiveSub.app
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: window
+          name: window-${{ matrix.part }}
           path: window/
           retention-days: 7
