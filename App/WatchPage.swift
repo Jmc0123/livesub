@@ -110,6 +110,8 @@ final class WatchPage: NSObject {
     func openTestPage(_ url: URL) {
         view.load(URLRequest(url: url))
         Task {
+            // A simulator that just started can need a minute for its first page.
+            for _ in 0..<90 where host.isEmpty { try? await Task.sleep(for: .seconds(1)) }
             try? await Task.sleep(for: .seconds(12))
             let agent = try? await view.evaluateJavaScript("navigator.userAgent") as? String
             onEvent("watch: test page \(view.url?.absoluteString ?? "-") as \(agent ?? "-")")

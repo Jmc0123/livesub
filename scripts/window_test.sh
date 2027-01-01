@@ -57,15 +57,17 @@ fi
 for page in "www.youtube.com/watch?v=aqz-KE-bpKQ" www.twitch.tv/ www.bilibili.com/ passport.bilibili.com/login; do
   name=site-${page%%/*}
   SIMCTL_CHILD_WATCH=site SIMCTL_CHILD_WATCH_URL="https://$page" xcrun simctl launch "$device" "$bundle"
-  sleep 15
+  for _ in $(seq 110); do grep -q "video enlarged" "$log" 2>/dev/null && break; sleep 1; done
+  sleep 2
   xcrun simctl io "$device" screenshot "$out/$name-full.png"
-  sleep 6
+  for _ in $(seq 20); do grep -q "exitFullscreen" "$log" && break; sleep 1; done
   xcrun simctl io "$device" screenshot "$out/$name.png"
   cp "$log" "$out/$name-log.txt"
   xcrun simctl terminate "$device" "$bundle"
   grep "watch:" "$log" || true
   grep -q "watch: test page" "$log" || { echo "FAIL: $page was not opened"; exit 1; }
   if grep -q "test page.*blackboard" "$log"; then echo "FAIL: Bilibili turned the browser away"; exit 1; fi
+  grep -q "requestFullscreen" "$log" || { echo "FAIL: full screen was not tried on $page"; exit 1; }
   if grep -Eq "requestFullscreen.* video [0-9]+x0$" "$log"; then echo "FAIL: full screen hides the video"; exit 1; fi
 done
 echo "PASS"
