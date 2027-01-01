@@ -77,6 +77,8 @@ Fixes 2 to 4 are in commit `33d6dd7`. They make the attacks harder and easier to
 
 The unit tests and a simulator run passed. The simulator has no screen broadcast, so the new port timing, the warning and the one-minute stop have not been checked on a device.
 
+**Not reviewed yet:** on iOS 27 the app now captures sound with ScreenCaptureKit by default. It adds no video output and does not use the loopback link, so threats 1 and 2 concern only the older capture method, but this path has not had its own review.
+
 ## Not tested
 
 - Whether iOS lets a second app take or share the port, and how long such an app survives in the background.

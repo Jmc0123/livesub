@@ -17,21 +17,22 @@ The interface is available in English and Chinese. The **EN / 中文** button at
 ![The main screen with English labels for each step](docs/images/steps-en.png)
 
 1. **Pick the language** spoken in the video. If the status section shows **Download language**, tap it to download the translation pack.
-2. **Open the caption window** with the blue button.
-3. **Start capturing** with the red button, choose **Start Broadcast**, then tap outside the dialog to close it. iOS shows its recording indicator while LiveSub listens. The video frames are thrown away.
-4. **Play your video.** The captions stay on top.
+2. **Tap Start captions.** The caption window opens by itself. In the system dialog, choose to share the whole screen. iOS shows its recording indicator while LiveSub listens, but LiveSub only reads the sound.
+3. **Play your video.** The captions stay on top.
 
-To finish, tap **Capturing (tap to stop)** and stop the broadcast in the dialog. Then close the caption window and swipe LiveSub away in the app switcher. Until you do that, it keeps running in the background and uses some battery.
+On iOS 26 the dialog says **Start Broadcast** instead, counts down 3 seconds, and closes when you tap outside it.
 
-You can change the window shape, text size, **Translation only** (about half the height, for clear speech), recognition speed and translation quality under **Settings**, at the bottom of the same screen.
+To finish, tap **Captions on (tap to stop)** and swipe LiveSub away in the app switcher. Until you do that, it keeps running in the background and uses some battery.
 
-**New capture method** (iOS 27, off at first) uses ScreenCaptureKit instead of the screen broadcast, so there is no 3-second countdown. In a first short test on an iPad, sound arrived about 1 second after the button was tapped. Long runs have not been tested.
+You can change the window shape, text size, **Translation only** (about half the height, for clear speech), and how speech is recognised under **Settings**, at the bottom of the same screen.
+
+**Recognition** has three choices. **Fast** shows words soonest. **Accurate** is a little slower. **Word list** knows streamer and game terms and accepts your own words, for English only. Which one is most accurate on real streams has not been measured yet.
 
 ### If something goes wrong
 
 | Problem | Try this |
 | --- | --- |
-| The red button opens nothing | Tap the grey icon beside it. Or open Control Center, hold the screen recording button and choose LiveSub. |
+| The button opens no dialog (iOS 26) | Tap the grey icon beside it. Or open Control Center, hold the screen recording button and choose LiveSub. |
 | The preview still says "Captions will appear here" | No audio is arriving. Stop the capture and start it again. This was seen once, right after installing. |
 | The captions vanish when you change apps | Another app opened its own Picture in Picture window, and iOS allows only one. On iPad, turn off **Settings > Multitasking & Gestures > Start PiP Automatically**. |
 | The app no longer opens | The 7 days are over. Install it again. |
@@ -74,15 +75,16 @@ Known limits:
 - iOS decides where the window can rest and how large it can be. It also puts a black backing behind it, so the captions cannot float on their own.
 - Apps with copy protection may provide no audio.
 - Fast speech and slang cause mistakes.
-- High-quality translation needs Apple Intelligence. The default fast mode does not.
+- High-quality translation needs Apple Intelligence, and its switch only appears on devices that support it.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Twitch or any app] -->|system audio| B[Broadcast extension<br/>mono 16 kHz PCM]
-    B -->|TCP on 127.0.0.1| C[LiveSub app]
-    C --> D[SpeechTranscriber<br/>English or Chinese]
+    A[Twitch or any app] -->|iOS 27: ScreenCaptureKit| C[LiveSub app]
+    A -->|iOS 26: system audio| B[Broadcast extension<br/>mono 16 kHz PCM]
+    B -->|TCP on 127.0.0.1| C
+    C --> D[Apple speech recognition<br/>English or Chinese]
     D --> E[TranslationSession<br/>the other language]
     D --> F[Picture in Picture window]
     E --> F
@@ -90,20 +92,23 @@ flowchart LR
 
 | Problem | Approach |
 | --- | --- |
-| iOS apps cannot listen to each other | A ReplayKit broadcast extension receives system audio. Video frames are discarded. |
+| iOS apps cannot listen to each other | On iOS 27, ScreenCaptureKit delivers the system audio. Before that, a ReplayKit broadcast extension does. No video is used. |
 | The extension has a memory limit of about 50 MB | It only converts audio. The app does the recognition. |
 | Re-signing tools may rewrite App Groups | The two processes talk over a loopback socket, which needs no entitlement. |
 | Apps cannot draw over other apps | Captions are drawn into video frames and shown with Picture in Picture. |
+| The translator takes slang literally | Common slang is replaced with plain English before translation. |
 | Live text changes many times a second | A scheduler translates the newest text at most every 0.4 s, and finished phrases straight away. |
 
 ### Security notes
 
-- The listener is bound to `127.0.0.1`, so other devices cannot connect. It is open only while captions may be needed.
+- The listener is bound to `127.0.0.1`, so other devices cannot connect. It is open only while captions may be needed, and the iOS 27 capture does not use it.
 - **Known weakness:** the link between the extension and the app has no authentication yet. Another app on the same device could inject fake audio. If it takes the port before LiveSub does, it could also receive the audio being captured. LiveSub shows a warning when it finds the port taken.
 - Input from the link is limited in size and rate, and is cleaned before it reaches the log.
 - The debug log holds events and timings. LiveSub does not write caption text to it.
 
 The full [security and privacy review](docs/security-review.md) covers the data flow, the threats and what has not been tested.
+
+The [development log](docs/DEVLOG.md) tells how the app came about and why it works this way.
 
 ## Code layout
 
