@@ -73,6 +73,17 @@ struct WatchView: View {
                 barRow(sitesOpen: false, layoutOpen: true)
                 barRow(sitesOpen: false, layoutOpen: false)
             }
+            if !page.filled && !page.host.isEmpty {
+                Label(page.host, systemImage: page.secure ? "lock.fill" : "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(page.secure ? Color.white.opacity(0.75) : Self.yellow)
+                    // The end of a name says who owns it, so a long one loses its start.
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .accessibilityLabel(page.secure
+                        ? ui("安全连接，网站 \(page.host)", "Secure connection to \(page.host)")
+                        : ui("连接不安全，网站 \(page.host)", "Connection to \(page.host) is not secure"))
+            }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Self.yellow) }
         }
         .padding(.horizontal, 14)

@@ -6,6 +6,8 @@ struct ContentView: View {
     @State private var downloadRequest: TranslationSession.Configuration?
     @State private var showingLog = false
     @State private var watching = false
+    @State private var confirmingLogout = false
+    @State private var loggedOut = false
     @State private var words = ""
     @FocusState private var editingWords: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -37,6 +39,7 @@ struct ContentView: View {
                     Button(ui("日志", "Log"), systemImage: "doc.text") { showingLog = true }
                 }
             }
+            .onChange(of: watching) { if watching { loggedOut = false } }
             .fullScreenCover(isPresented: $watching) { WatchView(model: model) }
             #if DEBUG
             .onAppear { if ProcessInfo.processInfo.environment["WATCH"] != nil { watching = true } }
@@ -170,6 +173,24 @@ struct ContentView: View {
             if model.hasAppleIntelligence {
                 Toggle(ui("高质量翻译", "High-quality translation"), isOn: $model.settings.highFidelity)
             }
+            Button(
+                loggedOut ? ui("已清除网站登录", "Website logins cleared") : ui("清除网站登录", "Clear website logins"),
+                role: .destructive
+            ) { confirmingLogout = true }
+                .disabled(loggedOut)
+                .confirmationDialog(
+                    ui("退出 LiveSub 里登录过的所有网站？", "Log out of every website inside LiveSub?"),
+                    isPresented: $confirmingLogout, titleVisibility: .visible
+                ) {
+                    Button(ui("清除", "Clear"), role: .destructive) {
+                        Task {
+                            await WatchPage.clearLogins()
+                            loggedOut = true
+                        }
+                    }
+                } message: {
+                    Text(ui("Safari 和其他 app 的登录不受影响。", "Logins in Safari and other apps stay."))
+                }
         } header: {
             Text(ui("设置", "Settings"))
         } footer: {

@@ -21,6 +21,9 @@ final class WatchPage: NSObject {
     private(set) var filled = false
     private(set) var loading = false
     private(set) var failed = false
+    /// The site that is really open, so a fake login page can be noticed.
+    private(set) var host = ""
+    private(set) var secure = false
     /// Counts taps on the page, which bring the hidden buttons back.
     private(set) var taps = 0
 
@@ -68,6 +71,12 @@ final class WatchPage: NSObject {
     }
 
     func toggleFill() { view.evaluateJavaScript("window.liveSubFill && window.liveSubFill()") }
+
+    /// Logs out of every site and removes everything they stored.
+    static func clearLogins() async {
+        await WKWebsiteDataStore.default().removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
 
     /// Stops the sound when the page closes.
     func close() {
@@ -142,6 +151,8 @@ extension WatchPage: WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDele
 
     func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
         filled = false
+        host = view.url?.host() ?? ""
+        secure = view.url?.scheme == "https"
     }
 
     // The log gets the host only, never which video is watched.
