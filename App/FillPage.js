@@ -17,7 +17,8 @@
       aspect-ratio: auto !important; }
     .livesub-parent { transform: none !important; filter: none !important; backdrop-filter: none !important;
       perspective: none !important; contain: none !important; container-type: normal !important;
-      will-change: auto !important; z-index: 2147483647 !important; overflow: visible !important; }`;
+      will-change: auto !important; z-index: 2147483647 !important; overflow: visible !important; }
+    html.livesub-parent { overflow: hidden !important; }`;
 
   const report = () => {
     window.webkit?.messageHandlers?.fill?.postMessage(filled !== null);
