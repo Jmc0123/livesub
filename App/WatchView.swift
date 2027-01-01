@@ -59,6 +59,9 @@ struct WatchView: View {
             model.settings.translationOnly = false
             return page.openTestVideo()
         }
+        if let url = ProcessInfo.processInfo.environment["WATCH_URL"].flatMap(URL.init) {
+            return page.openTestPage(url)
+        }
         #endif
         page.open(site)
     }

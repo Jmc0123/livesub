@@ -50,4 +50,16 @@ for layout in site onVideo below; do
     grep -q "video enlarged" "$out/watch-$layout-log.txt" || { echo "FAIL: the video was not enlarged"; exit 1; }
   fi
 done
+# Bilibili sends browsers it takes for outdated to a download page under /blackboard/.
+for page in www.bilibili.com/ passport.bilibili.com/login www.youtube.com/; do
+  name=site-${page%%.bili*}
+  name=${name%%/*}
+  SIMCTL_CHILD_WATCH=site SIMCTL_CHILD_WATCH_URL="https://$page" xcrun simctl launch "$device" "$bundle"
+  sleep 18
+  xcrun simctl io "$device" screenshot "$out/$name.png"
+  cp "$log" "$out/$name-log.txt"
+  xcrun simctl terminate "$device" "$bundle"
+  grep "watch: test page" "$log" || { echo "FAIL: $page was not opened"; exit 1; }
+  if grep -q "test page.*blackboard" "$log"; then echo "FAIL: Bilibili turned the browser away"; exit 1; fi
+done
 echo "PASS"

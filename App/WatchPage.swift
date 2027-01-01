@@ -35,6 +35,7 @@ final class WatchPage: NSObject {
         self.onEvent = onEvent
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
+        configuration.applicationNameForUserAgent = Self.browserName
         // Its window would replace the caption window.
         configuration.allowsPictureInPictureMediaPlayback = false
         if let url = Bundle.main.url(forResource: "FillPage", withExtension: "js"),
@@ -57,6 +58,15 @@ final class WatchPage: NSObject {
         tap.cancelsTouchesInView = false
         tap.delegate = self
         view.addGestureRecognizer(tap)
+    }
+
+    /// The end of Safari's own description. A web view leaves the version out, and Bilibili then
+    /// takes it for an outdated browser and shows a download page instead of the site.
+    private static var browserName: String {
+        let version = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0"
+        // An iPad asks for desktop pages and describes itself as a Mac, a phone does not.
+        return UIDevice.current.userInterfaceIdiom == .pad
+            ? "\(version) Safari/605.1.15" : "\(version) Mobile/15E148 Safari/604.1"
     }
 
     func open(_ site: Site) {
@@ -85,6 +95,16 @@ final class WatchPage: NSObject {
     }
 
     #if DEBUG
+    /// Opens a real page and logs where it ended up, to notice a site that turns this browser away.
+    func openTestPage(_ url: URL) {
+        view.load(URLRequest(url: url))
+        Task {
+            try? await Task.sleep(for: .seconds(12))
+            let agent = try? await view.evaluateJavaScript("navigator.userAgent") as? String
+            onEvent("watch: test page \(view.url?.absoluteString ?? "-") as \(agent ?? "-")")
+        }
+    }
+
     /// A still picture in place of a live video, so a test shows the same thing every time.
     func openTestVideo() {
         let picture = "%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'%3E"
