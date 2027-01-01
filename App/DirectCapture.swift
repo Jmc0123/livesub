@@ -74,7 +74,8 @@ final class ScreenAudioCapture: NSObject, DirectCapture, @unchecked Sendable {
         // Sound only: no output is added for the picture, so no frame ever reaches this app.
         let configuration = SCStreamConfiguration()
         configuration.capturesAudio = true
-        configuration.excludesCurrentProcessAudio = true
+        // Videos played inside LiveSub need captions too. Its own background sound is silent.
+        configuration.excludesCurrentProcessAudio = false
         configuration.sampleRate = 48_000
         configuration.channelCount = 1
 

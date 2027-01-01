@@ -5,6 +5,7 @@ struct ContentView: View {
     @Bindable var model: AppModel
     @State private var downloadRequest: TranslationSession.Configuration?
     @State private var showingLog = false
+    @State private var watching = false
     @State private var words = ""
     @FocusState private var editingWords: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -36,6 +37,10 @@ struct ContentView: View {
                     Button(ui("日志", "Log"), systemImage: "doc.text") { showingLog = true }
                 }
             }
+            .fullScreenCover(isPresented: $watching) { WatchView(model: model) }
+            #if DEBUG
+            .onAppear { if ProcessInfo.processInfo.environment["WATCH"] != nil { watching = true } }
+            #endif
             .sheet(isPresented: $showingLog) { DebugLogView(log: model.log, ui: ui) }
         }
         .onChange(of: scenePhase) { if scenePhase == .active { model.becameActive() } }
@@ -74,6 +79,9 @@ struct ContentView: View {
                 captureHelp.font(.footnote).foregroundStyle(.secondary)
             }
             Text(ui("3. 打开 Twitch、YouTube 或其他视频", "3. Play your video in Twitch, YouTube or another app")).font(.headline)
+            Button(ui("或者在 LiveSub 里面看（测试中）", "Or watch inside LiveSub (trial)"), systemImage: "play.rectangle") {
+                watching = true
+            }
         } header: {
             Text(ui("开始", "Start"))
         }

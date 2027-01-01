@@ -35,4 +35,11 @@ for layout in both translation; do
   xcrun simctl terminate "$device" com.apple.Preferences
   sleep 2
 done
+# The page inside the app, checked by eye.
+unset SIMCTL_CHILD_TRANSLATION_ONLY
+SIMCTL_CHILD_WATCH=1 xcrun simctl launch "$device" "$bundle"
+sleep 20
+xcrun simctl io "$device" screenshot "$out/watch.png"
+cp "$log" "$out/watch-log.txt"
+grep "watch:" "$log" || echo "the page did not load (not fatal)"
 echo "PASS"

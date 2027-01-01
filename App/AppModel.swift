@@ -28,6 +28,8 @@ final class AppModel {
     /// Another app holds the port, so audio could be going there.
     private(set) var portTaken = false
     private(set) var pipActive = false
+    /// What the captions say now, for the page inside the app.
+    private(set) var caption = (source: "", translation: "")
     private(set) var translationStatus: LanguageAvailability.Status?
     private(set) var speechLatency: Double?
     private(set) var translationTime: Double?
@@ -99,13 +101,18 @@ final class AppModel {
         }
     }
 
+    /// For the page inside the app, which shows the captions itself.
+    func toggleCapture() {
+        if capturing { stop() } else { Task { await start(openWindow: false) } }
+    }
+
     /// Starts whatever is not running yet, so it also brings back a window that another app closed.
-    private func start() async {
+    private func start(openWindow: Bool = true) async {
         guard !starting else { return }
         starting = true
         defer { starting = false }
         directProblem = nil
-        if pip.isSupported && !pipActive {
+        if openWindow && pip.isSupported && !pipActive {
             pip.open()
             // The window can only open while this app is in front, so the system dialog has to wait for it.
             for _ in 0..<40 where !pipActive { try? await Task.sleep(for: .milliseconds(50)) }
@@ -287,13 +294,17 @@ final class AppModel {
         let language = settings.language
         if store.segments.isEmpty && !receivingAudio {
             // Sample text, so size and font can be adjusted before anything plays.
-            pip.show(source: language.sample, translation: language.other.sample, settings: settings)
+            show(source: language.sample, translation: language.other.sample)
             return
         }
-        pip.show(
+        show(
             source: store.recentSource(2, separator: language.separator),
-            translation: store.recentTranslation(2, separator: language.other.separator),
-            settings: settings)
+            translation: store.recentTranslation(2, separator: language.other.separator))
+    }
+
+    private func show(source: String, translation: String) {
+        if caption != (source, translation) { caption = (source, translation) }
+        pip.show(source: source, translation: translation, settings: settings)
     }
 
     private func settingsChanged(from old: CaptionSettings) {
