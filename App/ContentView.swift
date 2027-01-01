@@ -5,6 +5,9 @@ struct ContentView: View {
     @Bindable var model: AppModel
     @State private var downloadRequest: TranslationSession.Configuration?
     @State private var showingLog = false
+    @State private var words = ""
+    @FocusState private var editingWords: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     private var ui: AppLanguage { model.settings.interface }
 
@@ -35,6 +38,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingLog) { DebugLogView(log: model.log, ui: ui) }
         }
+        .onChange(of: scenePhase) { if scenePhase == .active { model.becameActive() } }
         .translationTask(downloadRequest) { session in
             do {
                 try await session.prepareTranslation()
@@ -56,30 +60,11 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(ui("2. 打开字幕小窗", "2. Open the caption window")).font(.headline)
-                Button { model.toggleWindow() } label: {
-                    BigLabel(
-                        title: model.pipActive
-                            ? ui("小窗已打开（点这里关闭）", "Window open (tap to close)")
-                            : ui("打开小窗", "Open window"),
-                        symbol: model.pipActive ? "checkmark.circle.fill" : "pip.enter",
-                        color: model.pipActive ? .green : .blue)
-                }
-                .buttonStyle(.plain)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(ui("3. 开始抓取声音", "3. Capture the sound")).font(.headline)
+                Text(ui("2. 开始翻译", "2. Start the captions")).font(.headline)
                 HStack(spacing: 10) {
-                    Button { model.startCapture() } label: {
-                        BigLabel(
-                            title: model.capturing
-                                ? ui("正在抓取（点这里停止）", "Capturing (tap to stop)")
-                                : ui("开始抓取", "Start capturing"),
-                            symbol: model.capturing ? "checkmark.circle.fill" : "record.circle",
-                            color: model.capturing ? .green : .red)
-                    }
-                    .buttonStyle(.plain)
-                    if !model.usesDirectCapture {
+                    Button { model.toggleCaptions() } label: { mainLabel }
+                        .buttonStyle(.plain)
+                    if !model.canCaptureDirectly {
                         SystemBroadcastButton(starter: model.starter)
                             .frame(width: 56, height: 56)
                             .offset(x: -5, y: -5) // the system draws its icon 5 points off centre
@@ -88,35 +73,34 @@ struct ContentView: View {
                 }
                 captureHelp.font(.footnote).foregroundStyle(.secondary)
             }
-            if model.canCaptureDirectly {
-                Toggle(isOn: $model.settings.directCapture) {
-                    Text(ui("新的抓取方式（试用）", "New capture method (trial)"))
-                    Text(ui(
-                        "iOS 27 的新方式，目标是不用等 3 秒倒数。用不了就关掉，回到原来的方式。",
-                        "Uses iOS 27's own capture to avoid the 3-second countdown. If it does not work, turn it off."))
-                }
-                .disabled(model.capturing)
-            }
-            Text(ui("4. 打开 Twitch、YouTube 或其他视频", "4. Play your video in Twitch, YouTube or another app")).font(.headline)
+            Text(ui("3. 打开 Twitch、YouTube 或其他视频", "3. Play your video in Twitch, YouTube or another app")).font(.headline)
         } header: {
             Text(ui("开始", "Start"))
         }
     }
 
+    private var mainLabel: BigLabel {
+        if !model.capturing {
+            BigLabel(title: ui("开始翻译", "Start captions"), symbol: "captions.bubble", color: .blue)
+        } else if model.pipActive || !model.pip.isSupported {
+            BigLabel(title: ui("正在翻译（点这里停止）", "Captions on (tap to stop)"), symbol: "checkmark.circle.fill", color: .green)
+        } else {
+            BigLabel(title: ui("重新打开小窗", "Reopen the window"), symbol: "pip.enter", color: .orange)
+        }
+    }
+
     @ViewBuilder private var captureHelp: some View {
         if let code = model.directProblem {
-            Text(ui(
-                "新的抓取方式没有成功（代码 \(code)）。请关掉下面的开关，用原来的方式。",
-                "The new capture method failed (code \(code)). Turn off the switch below to use the old one."))
+            Text(ui("没有成功（代码 \(code)），请再按一次。", "That did not work (code \(code)). Please tap again."))
                 .foregroundStyle(.orange)
-        } else if model.usesDirectCapture {
+        } else if model.canCaptureDirectly {
             Text(ui(
-                "在弹出的窗口里选择分享整个屏幕。画面不会传出去，LiveSub 只读取声音。",
-                "In the dialog, choose to share the whole screen. LiveSub only reads the sound, and nothing leaves this device."))
+                "小窗会自动打开，再在弹出的窗口里选择分享整个屏幕。画面不会传出去，LiveSub 只读取声音。",
+                "The window opens by itself. Then choose to share the whole screen in the dialog. LiveSub only reads the sound, and nothing leaves this device."))
         } else {
             Text(ui(
-                "弹出窗口后点“开始直播”，再点旁边空白处关掉。画面不会传出去，LiveSub 只读取声音。",
-                "Tap Start Broadcast in the dialog, then tap outside it. LiveSub only reads the sound, and nothing leaves this device."))
+                "小窗会自动打开，再在弹出的窗口里点“开始直播”，然后点旁边空白处关掉。画面不会传出去，LiveSub 只读取声音。",
+                "The window opens by itself. Then tap Start Broadcast in the dialog, and tap outside it. LiveSub only reads the sound, and nothing leaves this device."))
             Text(ui(
                 "没有弹出窗口？点右边的小图标，或打开控制中心，长按屏幕录制按钮，选 LiveSub。",
                 "No dialog? Tap the small icon on the right. Or open Control Center, hold the screen recording button and choose LiveSub."))
@@ -163,14 +147,27 @@ struct ContentView: View {
             LabeledContent(ui("字体大小", "Font size")) {
                 Slider(value: $model.settings.fontSize, in: 36...110, step: 2)
             }
-            Toggle(ui("快速识别", "Fast recognition"), isOn: $model.settings.fastRecognition)
-            Toggle(ui("高质量翻译", "High-quality translation"), isOn: $model.settings.highFidelity)
+            Picker(ui("识别方式", "Recognition"), selection: $model.settings.recognition) {
+                ForEach(CaptionSettings.Recognition.allCases) { Text(ui($0.label)).tag($0) }
+            }
+            if model.settings.recognition == .vocabulary {
+                TextField(ui("加自己的词，用逗号隔开", "Your own words, separated by commas"), text: $words)
+                    .autocorrectionDisabled()
+                    .focused($editingWords)
+                    .onAppear { words = model.settings.customWords }
+                    .onSubmit { model.settings.customWords = words }
+                    // Applied when editing ends, because every change restarts the recogniser.
+                    .onChange(of: editingWords) { if !editingWords { model.settings.customWords = words } }
+            }
+            if model.hasAppleIntelligence {
+                Toggle(ui("高质量翻译", "High-quality translation"), isOn: $model.settings.highFidelity)
+            }
         } header: {
             Text(ui("设置", "Settings"))
         } footer: {
             Text(ui(
-                "超细每种语言只显示一行，最不占画面。只显示翻译会让小窗再矮大约一半，适合讲话清楚的视频。快速识别出字更快，但会多一些错字。高质量翻译需要支持 Apple Intelligence 的设备，速度较慢。",
-                "Thin shows one line per language and covers the least of the picture. Translation only makes the window about half as high, and suits clear speech. Fast recognition shows words sooner, with a few more mistakes. High-quality translation needs Apple Intelligence and is slower."))
+                "超细每种语言只显示一行，最不占画面。只显示翻译会让小窗再矮大约一半，适合讲话清楚的视频。识别方式：快速出字最快，准确会慢一点、错字少一点，词库认得主播和游戏用语（只用于英文）。",
+                "Thin shows one line per language and covers the least of the picture. Translation only makes the window about half as high, and suits clear speech. Recognition: Fast shows words soonest, Accurate is a little slower with fewer mistakes, and Word list knows streamer and game terms (English only)."))
         }
     }
 

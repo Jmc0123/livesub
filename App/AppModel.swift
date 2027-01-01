@@ -1,5 +1,6 @@
 import CaptionCore
 import Foundation
+import FoundationModels
 import Observation
 import Translation
 import UIKit
@@ -17,6 +18,11 @@ final class AppModel {
     /// Error code of the last direct capture that failed.
     private(set) var directProblem: Int?
     private(set) var canCaptureDirectly = false
+    /// High-quality translation runs on Apple Intelligence.
+    let hasAppleIntelligence: Bool = {
+        if case .unavailable(.deviceNotEligible) = SystemLanguageModel.default.availability { return false }
+        return true
+    }()
     /// The system is recording the screen, whether or not our extension has connected.
     private(set) var screenRecorded = false
     /// Another app holds the port, so audio could be going there.
@@ -44,6 +50,7 @@ final class AppModel {
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var portOpen = false
     @ObservationIgnored private var startPressed = -Double.infinity
+    @ObservationIgnored private var starting = false
     @ObservationIgnored private var lastAudio = 0.0
     @ObservationIgnored private var lastCaption = 0.0
     @ObservationIgnored private var counts = (audio: 0, results: 0, translations: 0)
@@ -57,6 +64,7 @@ final class AppModel {
 
         canCaptureDirectly = direct?.isAvailable == true
         log.add("direct capture available: \(canCaptureDirectly)")
+        if !hasAppleIntelligence { settings.highFidelity = false }
         connectParts()
         background.start()
         pip.prepare()
@@ -70,30 +78,60 @@ final class AppModel {
         let environment = ProcessInfo.processInfo.environment
         if environment["ENGLISH"] != nil { settings.interface = .english }
         if environment["TRANSLATION_ONLY"] != nil { settings.translationOnly = true }
+        if let kind = environment["RECOGNITION"].flatMap(CaptionSettings.Recognition.init) { settings.recognition = kind }
         if environment["OPEN_WINDOW"] != nil {
             try? await Task.sleep(for: .seconds(2))
             pip.open()
         }
         if environment["PRESS_START"] != nil {
             try? await Task.sleep(for: .seconds(1))
-            startCapture()
+            await start()
         }
         #endif
     }
 
-    var usesDirectCapture: Bool { settings.directCapture && canCaptureDirectly }
+    /// The one main button: opens the window and captures, or stops both.
+    func toggleCaptions() {
+        if capturing && (pipActive || !pip.isSupported) {
+            stop()
+        } else {
+            Task { await start() }
+        }
+    }
 
-    /// Also stops, when capturing.
-    func startCapture() {
+    /// Starts whatever is not running yet, so it also brings back a window that another app closed.
+    private func start() async {
+        guard !starting else { return }
+        starting = true
+        defer { starting = false }
         directProblem = nil
-        if capturingDirectly {
-            direct?.stop()
-        } else if usesDirectCapture && !linkConnected {
+        if pip.isSupported && !pipActive {
+            pip.open()
+            // The window can only open while this app is in front, so the system dialog has to wait for it.
+            for _ in 0..<40 where !pipActive { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        guard !capturing else { return }
+        if canCaptureDirectly {
             direct?.start()
         } else {
             startPressed = now
             starter.press()
         }
+    }
+
+    private func stop() {
+        pip.close()
+        if capturingDirectly {
+            direct?.stop()
+        } else {
+            starter.press() // iOS only lets the user stop a broadcast, in its own dialog
+        }
+    }
+
+    /// Coming back to the app is a good moment to correct an earlier wrong answer.
+    func becameActive() {
+        guard launched, translationStatus == .supported else { return }
+        Task { await refreshTranslationStatus() }
     }
 
     func refreshTranslationStatus() async {
@@ -106,17 +144,6 @@ final class AppModel {
         if status == .installed { translation.restart() }
     }
 
-    func toggleWindow() {
-        let opening = !pipActive
-        pip.toggle()
-        guard opening else { return }
-        Task {
-            // Wait for the window to open first: the permission dialog could interrupt it.
-            try? await Task.sleep(for: .seconds(1))
-            alerts.requestPermission()
-        }
-    }
-
     // MARK: - Private
 
     private func connectParts() {
@@ -125,7 +152,10 @@ final class AppModel {
         }
         receiver.onEvent = addLog
         receiver.onConnectedChange = { [weak self] connected in
-            Task { @MainActor in self?.linkConnected = connected }
+            Task { @MainActor in
+                self?.linkConnected = connected
+                if connected { self?.alerts.requestPermission() }
+            }
         }
         receiver.onPortTakenChange = { [weak self] taken in
             Task { @MainActor in self?.portTaken = taken }
@@ -143,11 +173,21 @@ final class AppModel {
         direct?.onEvent = { [weak self] message, errorCode in
             Task { @MainActor in
                 self?.log.add(message)
-                if let errorCode { self?.directProblem = errorCode }
+                if let errorCode {
+                    self?.directProblem = errorCode
+                    self?.pip.close()
+                }
             }
         }
         direct?.onRunningChange = { [weak self] running in
-            Task { @MainActor in self?.capturingDirectly = running }
+            Task { @MainActor in
+                self?.capturingDirectly = running
+                // Asked only now: earlier, this dialog could get in the way of the window or the capture.
+                if running { self?.alerts.requestPermission() }
+            }
+        }
+        direct?.onCancel = { [weak self] in
+            Task { @MainActor in self?.pip.close() }
         }
         direct?.onAudio = { [weak self, speech] pcm in
             speech.feed(pcm: pcm, uptimeNanos: DispatchTime.now().uptimeNanoseconds)
@@ -171,6 +211,7 @@ final class AppModel {
             guard let self else { return }
             counts.translations += 1
             translationTime = seconds
+            if translationStatus != .installed { translationStatus = .installed }
             if store.applyTranslation(id: request.segmentID, revision: request.revision, text: text) { render() }
         }
     }
@@ -202,14 +243,15 @@ final class AppModel {
         let previous = speechTask
         previous?.cancel()
         let language = settings.language
-        let fast = settings.fastRecognition
+        let recognition = settings.recognition
+        let words = language == .english ? Vocabulary.words(custom: settings.customWords) : []
         speechState = LocalText("准备中…", "Preparing…")
         speechTask = Task { [weak self, speech] in
             // Both runs share one engine, so the old one must be completely finished first.
             await previous?.value
             while !Task.isCancelled {
                 do {
-                    try await speech.run(language: language, fast: fast) { state in
+                    try await speech.run(language: language, recognition: recognition, words: words) { state in
                         Task { @MainActor in
                             self?.speechState = state
                             self?.log.add("speech: \(state.english)")
@@ -261,7 +303,9 @@ final class AppModel {
             log.add("spoken language: \(settings.language.rawValue)")
             store.clear()
         }
-        if languageChanged || settings.fastRecognition != old.fastRecognition { startSpeech() }
+        let wordsChanged = settings.recognition == .vocabulary && settings.customWords != old.customWords
+        if settings.recognition != old.recognition { log.add("recognition: \(settings.recognition.rawValue)") }
+        if languageChanged || settings.recognition != old.recognition || wordsChanged { startSpeech() }
         if languageChanged || settings.highFidelity != old.highFidelity {
             translation.configure(from: settings.language, highFidelity: settings.highFidelity)
             translationStatus = nil
@@ -319,6 +363,6 @@ final class AppModel {
         }
         func seconds(_ value: Double?) -> String { value.map { String(format: "%.2fs", $0) } ?? "-" }
         log.add("alive (\(state)) audio \(counts.audio) results \(counts.results) translations \(counts.translations)"
-            + " | \(settings.language.rawValue) speech \(seconds(speechLatency)) translation \(seconds(translationTime))")
+            + " | \(settings.language.rawValue) \(settings.recognition.rawValue) speech \(seconds(speechLatency)) translation \(seconds(translationTime))")
     }
 }

@@ -17,6 +17,19 @@ enum SpokenLanguage: String, Codable, CaseIterable, Identifiable {
 }
 
 struct CaptionSettings: Codable, Equatable {
+    enum Recognition: String, Codable, CaseIterable, Identifiable {
+        case fast, accurate, vocabulary
+
+        var id: Self { self }
+        var label: LocalText {
+            switch self {
+            case .fast: LocalText("快速", "Fast")
+            case .accurate: LocalText("准确", "Accurate")
+            case .vocabulary: LocalText("词库", "Word list")
+            }
+        }
+    }
+
     enum Shape: String, Codable, CaseIterable, Identifiable {
         case line, slim, standard, tall
 
@@ -51,10 +64,10 @@ struct CaptionSettings: Codable, Equatable {
     /// Font size in canvas pixels.
     var fontSize = 56.0
     var highFidelity = false
-    var fastRecognition = true
+    var recognition = Recognition.fast
+    /// Extra words for the word list, separated by commas.
+    var customWords = ""
     var interface = AppLanguage.chinese
-    /// Use ScreenCaptureKit (iOS 27) instead of the broadcast extension.
-    var directCapture = false
     var translationOnly = false
 
     /// The Picture in Picture window copies this aspect ratio.
@@ -90,9 +103,9 @@ extension CaptionSettings {
         shape = try values.decodeIfPresent(Shape.self, forKey: .shape) ?? shape
         fontSize = try values.decodeIfPresent(Double.self, forKey: .fontSize) ?? fontSize
         highFidelity = try values.decodeIfPresent(Bool.self, forKey: .highFidelity) ?? highFidelity
-        fastRecognition = try values.decodeIfPresent(Bool.self, forKey: .fastRecognition) ?? fastRecognition
+        recognition = try values.decodeIfPresent(Recognition.self, forKey: .recognition) ?? recognition
+        customWords = try values.decodeIfPresent(String.self, forKey: .customWords) ?? customWords
         interface = try values.decodeIfPresent(AppLanguage.self, forKey: .interface) ?? interface
         translationOnly = try values.decodeIfPresent(Bool.self, forKey: .translationOnly) ?? translationOnly
-        directCapture = try values.decodeIfPresent(Bool.self, forKey: .directCapture) ?? directCapture
     }
 }

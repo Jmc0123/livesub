@@ -39,32 +39,63 @@ final class SpeechEngine: @unchecked Sendable {
     /// Runs until cancelled or until the recogniser fails.
     func run(
         language: SpokenLanguage,
-        fast: Bool,
+        recognition: CaptionSettings.Recognition,
+        words: [String],
         onState: @escaping @Sendable (LocalText) -> Void,
         onOutput: @escaping @Sendable (Output) -> Void
     ) async throws {
-        guard SpeechTranscriber.isAvailable else { throw Failure.unavailable }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language.speechLocale) else {
-            throw Failure.unsupportedLocale
+        if recognition == .vocabulary {
+            // Apple's newer SpeechTranscriber ignores word lists. Only the dictation model uses them.
+            guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: language.speechLocale) else {
+                throw Failure.unsupportedLocale
+            }
+            let transcriber = DictationTranscriber(
+                locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
+                reportingOptions: [.volatileResults], attributeOptions: [])
+            try await transcribe(
+                with: transcriber, results: transcriber.results, words: words, language: language,
+                onState: onState, onOutput: onOutput, text: { $0.text })
+        } else {
+            guard SpeechTranscriber.isAvailable else { throw Failure.unavailable }
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language.speechLocale) else {
+                throw Failure.unsupportedLocale
+            }
+            let transcriber = SpeechTranscriber(
+                locale: locale,
+                transcriptionOptions: [],
+                reportingOptions: recognition == .fast ? [.volatileResults, .fastResults] : [.volatileResults],
+                attributeOptions: [])
+            try await transcribe(
+                with: transcriber, results: transcriber.results, words: [], language: language,
+                onState: onState, onOutput: onOutput, text: { $0.text })
         }
+    }
 
-        let transcriber = SpeechTranscriber(
-            locale: locale,
-            transcriptionOptions: [],
-            reportingOptions: fast ? [.volatileResults, .fastResults] : [.volatileResults],
-            attributeOptions: [])
-
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+    private func transcribe<Results: AsyncSequence & Sendable>(
+        with module: any SpeechModule,
+        results: Results,
+        words: [String],
+        language: SpokenLanguage,
+        onState: @escaping @Sendable (LocalText) -> Void,
+        onOutput: @escaping @Sendable (Output) -> Void,
+        text: (Results.Element) -> AttributedString
+    ) async throws where Results.Element: SpeechModuleResult {
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
             onState(LocalText("正在下载\(language.label.chinese)语音模型…", "Downloading \(language.label.english) speech model…"))
             try await request.downloadAndInstall()
         }
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
             throw Failure.noAudioFormat
         }
 
         let analyzer = SpeechAnalyzer(
-            modules: [transcriber],
+            modules: [module],
             options: .init(priority: .userInitiated, modelRetention: .processLifetime))
+        if !words.isEmpty {
+            let context = AnalysisContext()
+            context.contextualStrings = [.general: words]
+            try await analyzer.setContext(context)
+        }
         // Bounded, so a stalled recogniser cannot use up all memory.
         let (stream, continuation) = AsyncStream.makeStream(
             of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(500))
@@ -75,10 +106,10 @@ final class SpeechEngine: @unchecked Sendable {
         onState(LocalText("识别已就绪", "Ready"))
 
         try await withTaskCancellationHandler {
-            for try await result in transcriber.results {
+            for try await result in results {
                 let now = ProcessInfo.processInfo.systemUptime
                 onOutput(Output(
-                    text: String(result.text.characters),
+                    text: String(text(result).characters),
                     isFinal: result.isFinal,
                     latency: latency(at: result.range.end.seconds, now: now)))
             }

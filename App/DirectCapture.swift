@@ -5,11 +5,13 @@ import Foundation
 /// Gets the device's sound inside this app, without the broadcast extension and its countdown. Needs iOS 27.
 protocol DirectCapture: AnyObject {
     var isAvailable: Bool { get }
-    /// All three are called on a private queue.
+    /// All of these are called on a private queue.
     var onAudio: (@Sendable (Data) -> Void)? { get set }
     var onRunningChange: (@Sendable (Bool) -> Void)? { get set }
     /// The text is for the log. The code is set only when something went wrong.
     var onEvent: (@Sendable (String, _ errorCode: Int?) -> Void)? { get set }
+    /// The user closed the system dialog without choosing anything.
+    var onCancel: (@Sendable () -> Void)? { get set }
     func start()
     func stop()
 }
@@ -30,6 +32,7 @@ final class ScreenAudioCapture: NSObject, DirectCapture, @unchecked Sendable {
     var onAudio: (@Sendable (Data) -> Void)?
     var onRunningChange: (@Sendable (Bool) -> Void)?
     var onEvent: (@Sendable (String, Int?) -> Void)?
+    var onCancel: (@Sendable () -> Void)?
 
     // All mutable state below is only touched on this queue.
     private let queue = DispatchQueue(label: "livesub.direct", qos: .userInitiated)
@@ -130,6 +133,7 @@ extension ScreenAudioCapture: SCContentSharingPickerObserver {
     func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
         closeDialog()
         onEvent?("direct capture: dialog cancelled", nil)
+        onCancel?()
     }
 
     func contentSharingPickerStartDidFailWithError(_ error: any Error) {

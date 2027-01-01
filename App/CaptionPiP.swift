@@ -43,14 +43,12 @@ final class CaptionPiP: NSObject {
         self.controller = controller
     }
 
-    func toggle() {
-        guard let controller else { return }
-        if controller.isPictureInPictureActive {
-            closingOnPurpose = true
-            controller.stopPictureInPicture()
-        } else {
-            open()
-        }
+    var isSupported: Bool { controller != nil }
+
+    func close() {
+        guard let controller, controller.isPictureInPictureActive else { return }
+        closingOnPurpose = true
+        controller.stopPictureInPicture()
     }
 
     func open() {

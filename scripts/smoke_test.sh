@@ -32,7 +32,7 @@ xcrun simctl bootstatus "$device" | tail -n 3
 step "installing"
 xcrun simctl install "$device" "$app"
 # As on a Chinese device, so the first screenshots show the Chinese interface.
-pid=$(SIMCTL_CHILD_PRESS_START=1 xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)" | awk '{print $2}')
+pid=$(SIMCTL_CHILD_PRESS_START=1 SIMCTL_CHILD_RECOGNITION=vocabulary xcrun simctl launch "$device" "$bundle" -AppleLanguages "(zh-Hans)" | awk '{print $2}')
 log="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/livesub-log.txt"
 # Always keep the app's own log, even when a later step fails.
 trap 'cp "$log" "$out/app-log.txt" && cat "$log"' EXIT

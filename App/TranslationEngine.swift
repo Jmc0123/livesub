@@ -20,8 +20,24 @@ final class TranslationEngine {
     }
 
     static func status(from source: SpokenLanguage, highFidelity: Bool) async -> LanguageAvailability.Status {
-        await LanguageAvailability(preferredStrategy: strategy(highFidelity: highFidelity))
+        let status = await LanguageAvailability(preferredStrategy: strategy(highFidelity: highFidelity))
             .status(from: source.translationLanguage, to: source.other.translationLanguage)
+        // iPadOS 27.3 sometimes reports an installed language as not downloaded, so a real translation decides.
+        guard status == .supported, await canTranslate(from: source, highFidelity: highFidelity) else { return status }
+        return .installed
+    }
+
+    /// Fails without showing anything when the language really is missing.
+    private static func canTranslate(from source: SpokenLanguage, highFidelity: Bool) async -> Bool {
+        let session = TranslationSession(
+            installedSource: source.translationLanguage, target: source.other.translationLanguage,
+            preferredStrategy: strategy(highFidelity: highFidelity))
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { session.cancel() }
+        }
+        defer { limit.cancel() }
+        return (try? await session.translate(source.sample)) != nil
     }
 
     /// Changes direction or quality. Work queued for the old setup is dropped.
@@ -34,7 +50,8 @@ final class TranslationEngine {
 
     func submit(_ segment: CaptionSegment) {
         scheduler.submit(TranslationRequest(
-            segmentID: segment.id, revision: segment.revision, text: segment.source, isFinal: segment.isFinal))
+            segmentID: segment.id, revision: segment.revision,
+            text: source == .english ? Slang.plain(segment.source) : segment.source, isFinal: segment.isFinal))
         pump()
     }
 
