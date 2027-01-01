@@ -53,6 +53,8 @@ The hard part is full screen. A site's own full screen button opens the video ab
 - **29 December:** Tried three ways to make the window transparent. All failed, so the option was removed. Added the translation-only layout instead, which lowers the window from 71 to 39 points in the iPad simulator.
 - **1 January 2027:** After some days of real use, merged the two start buttons, fixed the false "download language" message, added the word list and slang handling, and started this log.
 
+  The page for watching inside LiveSub followed the same day. Its biggest risk was that iOS might not capture the app's own sound. A test on the iPad showed that it does.
+
 ## Problems and what they taught
 
 **The start button did nothing.** iOS only allows its own button to start a broadcast. It was first laid invisibly over the large button, but on iPadOS 27.3 taps then had no effect. The large button now triggers the system one, and the small icon stays as a fallback.
@@ -77,4 +79,5 @@ The hard part is full screen. A site's own full screen button opens the video ab
 
 - Whether the word list and slang handling make real streams more accurate. This has not been measured.
 - The local connection has no authentication yet. Only the older capture method uses it. See the [security and privacy review](security-review.md).
-- Whether sound from the page inside LiveSub is captured on a real device, and whether logging in to each site works there. Neither has been tested yet.
+- Whether logging in to each site works inside LiveSub. iOS keeps those logins apart from Safari, so each site needs its own.
+- Whether a Safari extension could show the captions on the page in Safari, where the user is already logged in. This is only an idea so far.

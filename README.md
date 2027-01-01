@@ -26,7 +26,7 @@ To finish, tap **Captions on (tap to stop)** and swipe LiveSub away in the app s
 
 You can change the window shape, text size, **Translation only** (about half the height, for clear speech), and how speech is recognised under **Settings**, at the bottom of the same screen.
 
-**Or watch inside LiveSub** opens Twitch, YouTube or Bilibili in the app itself. There the captions can float on the video without a box and be dragged anywhere, or sit in a strip below it. This page is new and has not been tested on a real device yet.
+**Or watch inside LiveSub** opens Twitch, YouTube or Bilibili in the app itself. There the captions can float on the video without a box and be dragged anywhere, or sit in a strip below it. Captions on this page work on an iPad. Logins there are separate from Safari, and **Clear website logins** in the settings removes them.
 
 **Recognition** has three choices. **Fast** shows words soonest. **Accurate** is a little slower. **Word list** knows streamer and game terms and accepts your own words, for English only. Which one is most accurate on real streams has not been measured yet.
 
